@@ -1,0 +1,59 @@
+# Guía de Ruta · Terra Campers: app + MySQL (+ HTTPS opcional con Caddy).
+#   cp .env.example .env   # y completar
+#   docker compose up -d --build
+#   docker compose --profile https up -d --build   # si este servidor también pone el HTTPS
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: guia-app/Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      # La base solo es accesible dentro de la red interna de compose.
+      DB_PUBLIC_KEY_RETRIEVAL: "true"
+    ports:
+      - "127.0.0.1:${PUERTO_APP:-3000}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-guia}
+      MYSQL_USER: ${DB_USER:-guia}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Completá DB_PASSWORD en .env}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Completá DB_ROOT_PASSWORD en .env}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  # HTTPS automático (Let's Encrypt). Solo si no tenés ya un nginx/Caddy/Traefik en el servidor.
+  caddy:
+    image: caddy:2.8
+    profiles: ["https"]
+    restart: unless-stopped
+    environment:
+      DOMINIO: ${DOMINIO:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    depends_on:
+      - app
+
+volumes:
+  mysql:
+  caddy:

@@ -1,0 +1,83 @@
+import mysql from 'mysql2/promise';
+import { config } from './config.js';
+
+export const pool = mysql.createPool({
+  ...config.db,
+  waitForConnections: true,
+  connectionLimit: 10,
+  charset: 'utf8mb4',
+  timezone: 'Z',
+  dateStrings: false,
+});
+
+// Tablas. Se crean al arrancar si no existen (migración simple e idempotente).
+const ESQUEMA = [
+  `CREATE TABLE IF NOT EXISTS usuarios (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    email VARCHAR(190) NOT NULL UNIQUE,
+    nombre VARCHAR(80) NOT NULL,
+    apellido VARCHAR(80) NOT NULL DEFAULT '',
+    rol ENUM('viajero','operador','admin') NOT NULL DEFAULT 'viajero',
+    email_confirmado TINYINT(1) NOT NULL DEFAULT 0,
+    confirmado_en DATETIME NULL,
+    acepta_promos TINYINT(1) NOT NULL DEFAULT 0,
+    region_interes VARCHAR(40) NULL,
+    origen VARCHAR(60) NULL,
+    ultimo_login DATETIME NULL,
+    creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX (creado_en), INDEX (rol)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  // Links de un solo uso que llegan por mail: confirmar la cuenta o ingresar.
+  `CREATE TABLE IF NOT EXISTS links_mail (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    usuario_id INT UNSIGNED NOT NULL,
+    token_hash CHAR(64) NOT NULL UNIQUE,
+    tipo ENUM('confirmar','ingresar') NOT NULL,
+    expira_en DATETIME NOT NULL,
+    usado_en DATETIME NULL,
+    creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+  `CREATE TABLE IF NOT EXISTS sesiones (
+    id_hash CHAR(64) PRIMARY KEY,
+    usuario_id INT UNSIGNED NOT NULL,
+    creada_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expira_en DATETIME NOT NULL,
+    user_agent VARCHAR(255) NULL,
+    FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE CASCADE,
+    INDEX (expira_en)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+  // Itinerarios: lista ordenada de códigos de lugar (ej. ["NOR-02","NOR-04"]).
+  `CREATE TABLE IF NOT EXISTS itinerarios (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    usuario_id INT UNSIGNED NOT NULL,
+    nombre VARCHAR(120) NOT NULL,
+    lugares JSON NOT NULL,
+    creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    actualizado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE CASCADE,
+    INDEX (usuario_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+];
+
+export async function migrar() {
+  // MySQL puede tardar en aceptar conexiones cuando el contenedor recién arranca.
+  for (let intento = 1; ; intento++) {
+    try {
+      for (const sql of ESQUEMA) await pool.query(sql);
+      return;
+    } catch (e) {
+      if (intento >= 30) throw e;
+      console.log(`Esperando a MySQL (${e.code || e.message})…`);
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+}
+
+export async function uno(sql, params) {
+  const [filas] = await pool.query(sql, params);
+  return filas[0] || null;
+}

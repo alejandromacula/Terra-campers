@@ -1,0 +1,18 @@
+# Solo entra a la imagen lo que usa el Dockerfile.
+**
+!guia-app/package.json
+!guia-app/package-lock.json
+!guia-app/scripts/**
+!guia-app/public/**
+guia-app/public/img
+guia-app/public/data
+guia-app/public/icons
+guia-app/public/marca
+!guia-app/server/package.json
+!guia-app/server/package-lock.json
+!guia-app/server/src/**
+!guia-camper-argentina/diseno/paginas.json
+!guia-camper-argentina/diseno/creditos.json
+!guia-camper-argentina/diseno/datos/**
+!guia-camper-argentina/diseno/marca/**
+!guia-camper-argentina/diseno/img/**

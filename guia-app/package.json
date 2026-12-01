@@ -1,0 +1,12 @@
+{
+  "name": "terra-campers-guia-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "datos": "node scripts/armar-datos.mjs",
+    "dev": "cd server && node src/index.js"
+  },
+  "devDependencies": {
+    "sharp": "^0.33.5"
+  }
+}
