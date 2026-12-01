@@ -277,7 +277,7 @@ function vistaExplorar() {
       : '<p class="chico">No encontramos lugares con ese filtro.</p>';
     const R = estado.regiones[filtros.region];
     $app.querySelector('#intro-region').innerHTML = R
-      ? `<div class="panel vidrio"><span class="eyebrow" style="color:${R.color}">${esc(R.provincias || '')}</span><p class="bajada">${esc(R.intro || '')}</p>
+      ? `<div class="panel vidrio"><span class="eyebrow"><span class="punto" style="background:${R.color};display:inline-block;margin-right:8px"></span>${esc(R.provincias || '')}</span><p class="bajada">${esc(R.intro || '')}</p>
          <button class="btn btn-chico btn-borde" data-agregar-region="${R.id}">${ico.mas} Agregar los ${lista.length} lugares al viaje</button></div>`
       : '';
   };
