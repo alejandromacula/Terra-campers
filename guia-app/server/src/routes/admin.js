@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { pool } from '../db.js';
-import { requiereRol } from '../auth.js';
+import { requiereRol, limitar } from '../auth.js';
+import { conectarGmail, desconectarGmail, estadoMail, mailPrueba, motivo } from '../mail.js';
 
 const r = Router();
 r.use(requiereRol('admin'));
@@ -57,5 +58,20 @@ r.put('/usuarios/:id/rol', async (req, res, next) => {
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
+
+// Gmail: la clave se recibe una vez y nunca se devuelve.
+r.get('/mail', async (_req, res, next) => { try { res.json(await estadoMail()); } catch (e) { next(e); } });
+r.put('/mail', limitar(10, 15), async (req, res, next) => {
+  const usuario = String(req.body.usuario || '').trim().toLowerCase();
+  const clave = String(req.body.clave || '').replace(/\s/g, '');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(usuario)) return res.status(400).json({ error: 'Revisá el mail.' });
+  if (!/^[a-z]{16}$/i.test(clave)) return res.status(400).json({ error: 'La contraseña de aplicación tiene 16 letras.' });
+  try {
+    await conectarGmail(usuario, clave);
+    await mailPrueba(usuario);
+    res.json(await estadoMail());
+  } catch (e) { if (!e.code || e.sqlState) return next(e); console.error('Gmail:', e.code, e.message); res.status(400).json({ error: motivo(e) }); }
+});
+r.delete('/mail', async (_req, res, next) => { try { await desconectarGmail(); res.json(await estadoMail()); } catch (e) { next(e); } });
 
 export default r;

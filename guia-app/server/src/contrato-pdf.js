@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PDFDocument, rgb } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
-import { COBERTURAS, dinero, fechaAr, calcular, vehiculoCompleto } from './contrato-datos.js';
+import { COBERTURAS, dinero, fechaAr, calcular, grupoDe, vehiculoCompleto } from './contrato-datos.js';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'plantilla');
 const leer = (n) => fs.readFile(path.join(DIR, n));
@@ -22,8 +22,6 @@ export function valores({ numero, reserva: r, poliza: p, config: c }) {
   const plata = (n) => (n === null || n === undefined || n === '' ? '' : dinero(n, m));
   const v = {
     contrato_n: numero, acta_contrato_n: numero, aut_contrato_n: numero,
-    lugar_fecha: [r.lugar_firma || c.valores.lugar_firma, r.fecha_firma && fechaAr(r.fecha_firma)].filter(Boolean).join(', '),
-    fecha_firma: r.fecha_firma ? fechaAr(r.fecha_firma) : '',
     locador_titulo: `${L.nombre}, el Locador`, locador_domicilio: L.domicilio, locador_nombre: L.nombre, locador_domicilio2: L.domicilio,
     locador_dni: L.dni, locador_cuit: L.cuit, locador_tel: L.telefono, locador_email: L.email, aut_locador_dni: L.dni, aut_tel: L.telefono,
     loc_nombre: Q.nombre, loc_nacimiento: fechaAr(Q.nacimiento), loc_dni: Q.dni, loc_cuil: Q.cuil, loc_tel: Q.telefono,
@@ -47,7 +45,10 @@ export function valores({ numero, reserva: r, poliza: p, config: c }) {
     cargo_multa: c.cargos.multa, cargo_limpieza: c.cargos.limpieza, cargo_aguas: c.cargos.aguas,
     cargo_combustible: c.cargos.combustible, cargo_llaves: c.cargos.llaves, cargo_documentos: c.cargos.documentos,
   };
-  v.aut_lugar_fecha = v.lugar_fecha;
+  Object.assign(v, {
+    aclaracion_contrato_locador: L.nombre, dnif_contrato_locador: L.dni, aclaracion_titular: L.nombre, dnif_titular: L.dni,
+    aclaracion_contrato_locatario: Q.nombre, dnif_contrato_locatario: Q.dni,
+  });
   if (p) {
     Object.assign(v, {
       aseguradora: p.aseguradora, poliza_numero: p.numero, poliza_desde: fechaAr(p.desde), poliza_hasta: fechaAr(p.hasta),
@@ -68,8 +69,8 @@ export function valores({ numero, reserva: r, poliza: p, config: c }) {
   return v;
 }
 
-// firmas: { locatario, conductores: [..], locador } con { imagen (Buffer png), nombre, dni, fecha, ip }
-export async function armarPdf(datos, firmas = {}, huella = '') {
+// incluir: ids de GRUPOS que salen impresos. Sin datos devuelve el contrato en blanco. Las firmas van siempre a mano.
+export async function armarPdf(datos, incluir = []) {
   const [base, campos, regular, negrita, titulo] = await cargar();
   const doc = await PDFDocument.load(base);
   doc.registerFontkit(fontkit);
@@ -102,50 +103,11 @@ export async function armarPdf(datos, firmas = {}, huella = '') {
     linea({ x: k.x + o, y: k.y + o }, { x: k.x + k.w - o, y: k.y + k.h - o });
     linea({ x: k.x + o, y: k.y + k.h - o }, { x: k.x + k.w - o, y: k.y + o });
   };
-  for (const [id, valor] of Object.entries(valores(datos))) {
+  const elegidos = new Set([...incluir, 'numero']);
+  for (const [id, valor] of Object.entries(datos ? valores(datos) : {})) {
+    if (!elegidos.has(grupoDe(id))) continue;
     if (campos[id]?.t === 'cruz') { if (valor) cruz(id); } else escribir(id, valor);
   }
-
-  const firmar = async (firma, ids) => {
-    if (!firma) return;
-    firma.png ??= await doc.embedPng(firma.imagen);
-    for (const id of ids) {
-      const k = campos[id];
-      if (!k) continue;
-      const e = Math.min(k.w / firma.png.width, k.h / firma.png.height);
-      pag[k.p].drawImage(firma.png, { x: k.x + (id.startsWith('inicial') ? (k.w - firma.png.width * e) / 2 : 0), y: k.y, width: firma.png.width * e, height: firma.png.height * e });
-    }
-  };
-  const iniciales = (q) => pag.map((_, i) => `inicial_${q}_${i}`).filter((id) => campos[id].p < 6);
-  await firmar(firmas.locatario, ['firma_contrato_locatario', ...iniciales('locatario')]);
-  await firmar(firmas.locador, ['firma_contrato_locador', 'firma_titular', ...iniciales('locador')]);
-  for (const [i, x] of (firmas.conductores || []).entries()) await firmar(x, [`firma_cond${i + 1}`]);
-  const L = datos.config.locador;
-  const Q = datos.reserva.inquilino || {};
-  for (const [id, valor] of Object.entries({
-    aclaracion_contrato_locador: L.nombre, dnif_contrato_locador: L.dni, aclaracion_contrato_locatario: Q.nombre, dnif_contrato_locatario: Q.dni,
-    aclaracion_titular: L.nombre, dnif_titular: L.dni,
-  })) escribir(id, valor);
-
-  if (firmas.locatario) constancia(doc, f, limpio, datos, firmas, huella);
-  doc.setTitle(`Contrato ${datos.numero} - Terra Campers`);
+  doc.setTitle(datos ? `Contrato ${datos.numero} - Terra Campers` : 'Contrato en blanco - Terra Campers');
   return Buffer.from(await doc.save());
-}
-
-// Última hoja: quién firmó, cuándo y desde dónde. Es la prueba si alguien desconoce su firma.
-function constancia(doc, f, limpio, { numero }, firmas, huella) {
-  const p = doc.addPage([595.92, 842.88]);
-  let y = 780;
-  const texto = (s, o = {}) => { p.drawText(limpio(s), { x: 40, y, size: o.tam || 10, font: f[o.f || ''], color: NEGRO, maxWidth: 515, lineHeight: 15 }); y -= o.salto || 16; };
-  texto('Constancia de firma electrónica', { f: 'm', tam: 15, salto: 24 });
-  texto(`Contrato ${numero}`, { f: 'b', salto: 26 });
-  const lista = [['Locatario', firmas.locatario], ...(firmas.conductores || []).map((x, i) => [`Conductor ${i + 1}`, x]), ['Locador', firmas.locador]].filter(([, x]) => x);
-  for (const [rol, x] of lista) {
-    texto(`${rol}: ${x.nombre}`, { f: 'b' });
-    texto(`DNI o pasaporte ${x.dni || '-'}`);
-    texto(`Firmó el ${new Date(x.fecha).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'medium' })} (hora argentina), desde la IP ${x.ip}`, { salto: 24 });
-  }
-  y -= 6;
-  texto('Huella SHA-256 de los datos firmados:', { f: 'b' });
-  texto(huella, { tam: 9 });
 }

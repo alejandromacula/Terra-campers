@@ -540,7 +540,7 @@ async function vistaPerfil(params = new URLSearchParams()) {
         <span class="estado ${estado.viaje.id === it.id ? 'ok' : ''}">${estado.viaje.id === it.id ? 'Abierto' : 'Abrir'}</span></button>`).join('')}</div>`
       : '<p class="chico">Todavía no guardaste viajes. Se guardan solos cuando agregás lugares.</p>'}
     </div>
-    <a class="ruta-card" href="#/camper"><span class="ico">${ico.camper}</span><span><b>Alquilá una camper</b><br><span class="chico">Elegí tus fechas y firmá el contrato desde acá.</span></span>${ico.flecha}</a>
+    <a class="ruta-card" href="#/camper"><span class="ico">${ico.camper}</span><span><b>Alquilá una camper</b><br><span class="chico">Elegí tus fechas y reservá desde acá.</span></span>${ico.flecha}</a>
     ${esAdmin() ? `<a class="btn btn-borde" href="#/admin">Panel de administración</a>` : ''}
     ${bloqueInstalar()}
     <form class="panel vidrio" id="cambiar-clave"><span class="eyebrow">${params.get('clave') === 'nueva' ? 'Elegí una contraseña nueva' : 'Cambiar contraseña'}</span>
@@ -642,8 +642,8 @@ async function enrutar() {
   const [seccion = '', arg] = partes;
   const u = estado.usuario;
 
-  // El link para firmar funciona sin cuenta.
-  if (seccion === 'firmar') { $nav.hidden = true; return alquileres.vistaFirmar(arg); }
+  // El link para completar los datos de la reserva funciona sin cuenta.
+  if (seccion === 'mis-datos') { $nav.hidden = true; return alquileres.vistaMisDatos(arg); }
 
   if (!u) {
     pintarNav(null);

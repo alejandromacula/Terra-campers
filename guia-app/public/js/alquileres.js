@@ -1,4 +1,4 @@
-// Alquileres: reservar, firmar el contrato y panel de administración.
+// Alquileres: reservar, completar los datos y panel de administración.
 import { api } from './api.js';
 import { ico } from './iconos.js';
 import { calendario, sumar, fechaAr } from './calendario.js';
@@ -8,7 +8,7 @@ export function preparar(x) { ({ $app, esc, avisar, ir, estado } = x); logo = '<
 
 const plata = (n, m = 'ARS') => (n === null || n === undefined || n === '' ? 'A confirmar' : `${m === 'USD' ? 'USD ' : '$'}${Number(n).toLocaleString('es-AR', { maximumFractionDigits: 2 })}`);
 const ESTADOS = {
-  pedida: ['Pedida', 'aviso'], confirmada: ['Falta firmar', 'aviso'], firmada_inquilino: ['Falta tu firma', 'aviso'], firmada: ['Firmado', 'ok'], cancelada: ['Cancelada', ''],
+  pedida: ['Por confirmar', 'aviso'], confirmada: ['Confirmada', 'ok'], cancelada: ['Cancelada', ''],
 };
 const chapa = (e, t) => `<span class="estado ${ESTADOS[e][1]}">${t || ESTADOS[e][0]}</span>`;
 const campo = (n, t, v = '', x = '') => `<label class="campo"><span>${t}</span><input name="${n}" value="${esc(v ?? '')}" ${x}></label>`;
@@ -31,7 +31,7 @@ async function copiar(texto) {
   try { await navigator.clipboard.writeText(texto); return true; } catch { return false; }
 }
 
-// ---------- datos de quien alquila (se usa en la reserva, la firma y el panel) ----------
+// ---------- datos de quien alquila (se usa en la reserva, el link y el panel) ----------
 function camposInquilino(q = {}, exige = true) {
   const r = exige ? 'required' : '';
   return `${dos(campo('nombre', 'Nombre y apellido', q.nombre, `${r} autocomplete="name"`), campo('nacimiento', 'Fecha de nacimiento', q.nacimiento, `type="date" ${r}`))}
@@ -59,60 +59,24 @@ function leerInquilino(form) {
   return { ...Object.fromEntries(['nombre', 'nacimiento', 'dni', 'cuil', 'telefono', 'email', 'domicilio', 'emergencia', 'cbu'].map((k) => [k, d[k]])), conductores };
 }
 
-// ---------- firma con el dedo ----------
-const panelFirma = (id, t) => `<div class="firma"><span>${t}</span><canvas data-firma="${id}" aria-label="Espacio para firmar: ${esc(t)}"></canvas><button type="button" class="btn btn-chico" data-borrar="${id}">Borrar</button></div>`;
-function activarFirmas() {
-  const pads = {};
-  $app.querySelectorAll('canvas[data-firma]').forEach((c) => {
-    const esc2 = Math.max(2, devicePixelRatio || 1); const caja2 = c.getBoundingClientRect();
-    c.width = Math.round(caja2.width * esc2); c.height = Math.round(caja2.height * esc2);
-    const g = c.getContext('2d');
-    g.scale(esc2, esc2); g.lineWidth = 2.4; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#0b1f5c';
-    let largo = 0; let p = null; const lim = [1e9, 1e9, 0, 0];
-    const punto = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-    const marca = ([x, y]) => { lim[0] = Math.min(lim[0], x); lim[1] = Math.min(lim[1], y); lim[2] = Math.max(lim[2], x); lim[3] = Math.max(lim[3], y); };
-    c.addEventListener('pointerdown', (e) => { e.preventDefault(); c.setPointerCapture(e.pointerId); p = punto(e); marca(p); });
-    c.addEventListener('pointermove', (e) => {
-      if (!p) return;
-      const q = punto(e); g.beginPath(); g.moveTo(...p); g.lineTo(...q); g.stroke(); largo += Math.hypot(q[0] - p[0], q[1] - p[1]); p = q; marca(q);
-    });
-    for (const ev of ['pointerup', 'pointercancel']) c.addEventListener(ev, () => { p = null; });
-    $app.querySelector(`[data-borrar="${c.dataset.firma}"]`).addEventListener('click', () => { g.clearRect(0, 0, c.width, c.height); largo = 0; lim.splice(0, 4, 1e9, 1e9, 0, 0); });
-    // Devuelve la firma recortada, o vacío si todavía no firmó.
-    pads[c.dataset.firma] = () => {
-      if (largo < 40) return '';
-      const m = 6; const x = Math.max(0, lim[0] - m); const y = Math.max(0, lim[1] - m);
-      const w = Math.min(caja2.width, lim[2] + m) - x; const h = Math.min(caja2.height, lim[3] + m) - y;
-      const s = Math.min(esc2, 700 / w);
-      const o = document.createElement('canvas'); o.width = Math.round(w * s); o.height = Math.max(1, Math.round(h * s));
-      o.getContext('2d').drawImage(c, x * esc2, y * esc2, w * esc2, h * esc2, 0, 0, o.width, o.height);
-      return o.toDataURL('image/png');
-    };
-  });
-  return pads;
-}
-
 // ---------- reservar ----------
 export async function vistaCamper() {
   cargando();
   let d, mias;
   try { [d, { reservas: mias }] = await Promise.all([api('/pedidos/disponibilidad'), api('/pedidos')]); } catch (e) { return fallo(e); }
-  const TEXTO = { pedida: 'Esperando confirmación', confirmada: 'Lista para firmar', firmada_inquilino: 'Firmada, falta la nuestra', firmada: 'Contrato firmado', cancelada: 'Cancelada' };
+  const TEXTO = { pedida: 'Esperando confirmación', confirmada: 'Confirmada', cancelada: 'Cancelada' };
   $app.innerHTML = `<div class="pantalla">${logo}
     <div class="titulo"><span class="eyebrow">Terra Campers</span><h1>Tu casa sobre ruedas</h1></div>
     ${mias.length ? caja('Mis reservas', `<div class="lista-viaje">${mias.map((x) => `<div class="fila"><span><b>${fechaAr(x.retiro_fecha)} al ${fechaAr(x.devolucion_fecha)}</b><span class="chico">${x.numero} · ${x.dias} días · ${plata(x.total, x.moneda)}</span></span>
-      <span class="fila-acciones">${chapa(x.estado, TEXTO[x.estado])}${['confirmada', 'firmada_inquilino', 'firmada'].includes(x.estado) ? `<button class="btn btn-chico btn-borde" data-contrato="${x.id}">${x.estado === 'confirmada' ? 'Firmar contrato' : 'Ver contrato'}</button>` : ''}</span></div>`).join('')}</div>`) : ''}
+      ${chapa(x.estado, TEXTO[x.estado])}</div>`).join('')}</div>`) : ''}
     ${d.abiertas ? `<form id="reservar" class="form-ancho" novalidate>
       ${caja('1. Elegí las fechas', `<p class="chico">Tocá el día de retiro y después el de devolución. Mínimo ${d.minimo_dias} días.</p><div id="cal"></div><div class="datos" id="cuenta" hidden></div>`)}
       <div id="resto" hidden>${caja('2. Tus datos', `<p class="chico">Los usamos solo para el contrato, el seguro y para habilitarte a manejar.</p>${camposInquilino({ nombre: `${estado.usuario.nombre} ${estado.usuario.apellido}`.trim(), email: estado.usuario.email })}`)}
       ${caja('3. Quién maneja', bloqueConductores({}))}
       ${caja('4. Últimos detalles', `${campo('mascotas', '¿Cuántas mascotas viajan?', '0', 'type="number" min="0" max="5"')}${campo('notas', '¿Algo que tengamos que saber? (opcional)', '', 'maxlength="500"')}
-        <p class="error" id="error" hidden></p><button class="btn btn-cta ancho" type="submit">Pedir la reserva</button><p class="chico">Todavía no pagás nada. Te confirmamos y ahí firmás el contrato desde acá.</p>`)}</div></form>`
+        <p class="error" id="error" hidden></p><button class="btn btn-cta ancho" type="submit">Pedir la reserva</button><p class="chico">Todavía no pagás nada. Te confirmamos, y el contrato lo firmamos en papel el día del retiro.</p>`)}</div></form>`
     : `<p class="bajada">En este momento no estamos tomando reservas online. Te avisamos apenas haya fechas.</p><a class="btn btn-cta" href="#/explorar">Seguir explorando</a>`}
   </div>`;
-  $app.querySelectorAll('[data-contrato]').forEach((b) => b.addEventListener('click', () => trabajar(b, async () => {
-    ir(`/firmar/${(await api(`/pedidos/${b.dataset.contrato}/link`, { metodo: 'POST', cuerpo: {} })).token}`);
-  })));
   if (!d.abiertas) return;
   let desde = ''; let hasta = '';
   const ocupado = (f) => d.ocupado.some((x) => f >= x.desde && f < x.hasta);
@@ -148,54 +112,27 @@ export async function vistaCamper() {
   });
 }
 
-// ---------- contrato: datos y firma (con el link, sin cuenta) ----------
-export async function vistaFirmar(token) {
-  const base = `/firma/${encodeURIComponent(token || '')}`;
+// ---------- datos del cliente (con el link, sin cuenta) ----------
+export async function vistaMisDatos(token) {
+  const base = `/mis-datos/${encodeURIComponent(token || '')}`;
   cargando();
   let d;
   try { d = await api(base); } catch (e) { return fallo(e); }
   const r = d.reserva;
-  const pdf = `/api${base}/contrato.pdf`;
-  const intro = `${logo}<div class="titulo"><span class="eyebrow">Contrato ${esc(d.numero)}</span><h1>${esc(d.vehiculo)}</h1></div>
-    ${caja('Tu alquiler', `<div class="datos">${[['Retiro', `${fechaAr(r.retiro_fecha)}, ${esc(r.retiro_hora)} h`], ['Devolución', `${fechaAr(r.devolucion_fecha)}, ${esc(r.devolucion_hora)} h`], ['Lugar', esc(r.retiro_lugar || 'A coordinar')], ['Total', plata(r.total, r.moneda)], ['Saldo a pagar', plata(r.saldo, r.moneda)], ['Garantía', plata(r.garantia, r.moneda)]].map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join('')}</div>`)}`;
-  if (d.estado !== 'confirmada') {
-    $app.innerHTML = `<div class="pantalla angosta">${intro}${caja('Contrato firmado', `<p>${d.estado === 'firmada' ? 'Ya firmamos los dos. Guardá tu copia.' : 'Recibimos tu firma. Cuando firme Terra Campers vas a poder bajar la copia final desde este mismo link.'}</p><a class="btn btn-cta" href="${pdf}" target="_blank" rel="noopener">Ver y guardar el contrato</a>`)}</div>`;
-    return;
-  }
-  const paso1 = () => {
-    $app.innerHTML = `<div class="pantalla angosta">${intro}<form id="datos" class="form-ancho" novalidate>${caja('1. Revisá tus datos', camposInquilino(d.inquilino))}${caja('Quién maneja', bloqueConductores(d.inquilino))}
-      <p class="error" id="error" hidden></p><button class="btn btn-cta ancho" type="submit">Seguir y leer el contrato</button></form></div>`;
-    const form = $app.querySelector('#datos'); activarConductores(form);
-    form.addEventListener('submit', (e) => { e.preventDefault(); trabajar(form.querySelector('[type=submit]'), async () => {
-      Object.assign(d, await api(`${base}/datos`, { metodo: 'PUT', cuerpo: leerInquilino(form) })); paso2(); window.scrollTo(0, 0);
-    }, form.querySelector('#error')); });
-  };
-  const paso2 = () => {
-    const solo = (x) => x.replace(/\W/g, '');
-    const otros = d.inquilino.conductores.map((c, i) => [c, i]).filter(([c]) => solo(c.dni) !== solo(d.inquilino.dni));
-    $app.innerHTML = `<div class="pantalla angosta">${intro}
-      ${caja('2. Leé el contrato', `<p>Son 11 páginas con tus datos ya cargados. Prestá atención al seguro, a lo que queda a tu cargo y a lo que no está permitido.</p><a class="btn btn-borde" href="${pdf}?v=${Date.now()}" target="_blank" rel="noopener">Abrir el contrato (PDF)</a>`)}
-      ${caja('3. Firmá', `<p class="chico">Firmá con el dedo. Tu firma queda también como iniciales en cada página.</p>${panelFirma('loc', esc(d.inquilino.nombre))}
-        ${otros.map(([c, i]) => panelFirma(`c${i}`, `Conductor: ${esc(c.nombre)}`)).join('')}
-        <label class="check"><input type="checkbox" id="acepta"><span>Leí el contrato completo y lo acepto. Cada persona firmó en su propio espacio.</span></label>
-        <p class="error" id="error" hidden></p><button class="btn btn-cta ancho" id="firmar">Firmar el contrato</button><button class="btn" id="volver">Corregir mis datos</button>`)}</div>`;
-    const pads = activarFirmas();
-    $app.querySelector('#volver').addEventListener('click', paso1);
-    const btn = $app.querySelector('#firmar');
-    btn.addEventListener('click', () => trabajar(btn, async () => {
-      if (!pads.loc()) throw new Error('Falta tu firma.');
-      for (const [c, i] of otros) if (!pads[`c${i}`]()) throw new Error(`Falta la firma de ${c.nombre}.`);
-      const conductores = d.inquilino.conductores.map((_, i) => pads[`c${i}`]?.() || null);
-      await api(`${base}/firmar`, { metodo: 'POST', cuerpo: { acepta: $app.querySelector('#acepta').checked, huella: d.huella, firma: pads.loc(), conductores } });
-      await vistaFirmar(token); window.scrollTo(0, 0);
-    }, $app.querySelector('#error')));
-  };
-  paso1();
+  $app.innerHTML = `<div class="pantalla angosta">${logo}<div class="titulo"><span class="eyebrow">Reserva ${esc(d.numero)}</span><h1>${esc(d.vehiculo || 'Tu camper')}</h1></div>
+    ${caja('Tu alquiler', `<div class="datos">${[['Retiro', `${fechaAr(r.retiro_fecha)}, ${esc(r.retiro_hora)} h`], ['Devolución', `${fechaAr(r.devolucion_fecha)}, ${esc(r.devolucion_hora)} h`], ['Lugar', esc(r.retiro_lugar || 'A coordinar')], ['Total', plata(r.total, r.moneda)], ['Garantía', plata(r.garantia, r.moneda)]].map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join('')}</div>`)}
+    <form id="datos" class="form-ancho" novalidate>${caja('Tus datos', `<p class="chico">Los usamos solo para el contrato, el seguro y para habilitarte a manejar. El contrato lo firmamos en papel el día del retiro.</p>${camposInquilino(d.inquilino)}`)}${caja('Quién maneja', bloqueConductores(d.inquilino))}
+    <p class="error" id="error" hidden></p><button class="btn btn-cta ancho" type="submit">Guardar mis datos</button></form></div>`;
+  const form = $app.querySelector('#datos'); activarConductores(form);
+  form.addEventListener('submit', (e) => { e.preventDefault(); trabajar(form.querySelector('[type=submit]'), async () => {
+    await api(base, { metodo: 'PUT', cuerpo: leerInquilino(form) });
+    $app.innerHTML = `<div class="pantalla angosta">${logo}${caja('¡Listo!', '<p>Recibimos tus datos. El día del retiro traé tu DNI y tu licencia: ahí firmamos el contrato.</p>')}</div>`; window.scrollTo(0, 0);
+  }, form.querySelector('#error')); });
 }
 
 // ---------- panel ----------
-const SOLAPAS = [['', 'Inicio'], ['reservas', 'Reservas'], ['fechas', 'Disponibilidad'], ['seguro', 'Seguro'], ['datos', 'Datos y precios'], ['usuarios', 'Usuarios']];
-export const solapas = (actual) => `<nav class="fila-scroll solapas" aria-label="Administración">${SOLAPAS.filter(([id]) => estado.usuario.rol === 'admin' || !['datos', 'usuarios', 'seguro'].includes(id))
+const SOLAPAS = [['', 'Inicio'], ['reservas', 'Reservas'], ['fechas', 'Disponibilidad'], ['seguro', 'Seguro'], ['datos', 'Datos y precios'], ['usuarios', 'Usuarios'], ['mail', 'Mail']];
+export const solapas = (actual) => `<nav class="fila-scroll solapas" aria-label="Administración">${SOLAPAS.filter(([id]) => estado.usuario.rol === 'admin' || !['datos', 'usuarios', 'seguro', 'mail'].includes(id))
   .map(([id, n]) => `<a class="chip" href="#/admin${id ? `/${id}` : ''}" ${actual === id ? 'aria-pressed="true" aria-current="page"' : ''}>${n}</a>`).join('')}</nav>`;
 const marco = (id, titulo, html, accion = '') => { $app.innerHTML = `<div class="pantalla"><div class="cabecera"><div class="titulo"><span class="eyebrow">Administración</span><h1>${titulo}</h1></div>${accion}</div>${solapas(id)}${html}</div>`; };
 const filaReserva = (x) => `<a class="fila" href="#/admin/reservas/${x.id}"><span><b>${esc(x.inquilino?.nombre || 'Sin nombre')}</b><span class="chico">${fechaAr(x.retiro_fecha)} al ${fechaAr(x.devolucion_fecha)} · ${x.numero} · ${plata(x.total, x.datos.moneda)}</span></span>${chapa(x.estado)}</a>`;
@@ -211,6 +148,7 @@ export async function vistaPanel(partes) {
     else if (seccion === 'fechas') await panelFechas();
     else if (seccion === 'seguro') await panelSeguro();
     else if (seccion === 'datos') await panelDatos();
+    else if (seccion === 'mail') await panelMail();
     else return false;
   } catch (e) { fallo(e); }
   return true;
@@ -222,14 +160,13 @@ async function panelInicio() {
   if (!d.datos_completos) alertas.push(['Completá tus datos y los de la camioneta', 'datos']);
   if (!d.poliza) alertas.push(['No hay una póliza vigente hoy', 'seguro']);
   else {
-    if (!d.poliza.alquiler_confirmado) alertas.push(['Falta la confirmación escrita del seguro para alquilar: hasta marcarla no se pueden mandar contratos', 'seguro']);
+    if (!d.poliza.alquiler_confirmado) alertas.push(['Falta la confirmación escrita del seguro para alquilar: todavía no entregues la camioneta', 'seguro']);
     if (d.poliza_ultima < sumar(d.hoy, 45)) alertas.push([`La póliza vence el ${fechaAr(d.poliza_ultima)}: cargá la nueva`, 'seguro']);
   }
   if (d.pedidas) alertas.push([`${d.pedidas} ${d.pedidas === 1 ? 'reserva para confirmar' : 'reservas para confirmar'}`, 'reservas']);
-  if (d.por_firmar) alertas.push([`${d.por_firmar} ${d.por_firmar === 1 ? 'contrato espera' : 'contratos esperan'} tu firma`, 'reservas']);
   const ing = Object.entries(d.ingresos).map(([m, n]) => plata(n, m)).join(' + ') || '$0';
   marco('', 'Panel', `
-    <div class="resumen resumen-5"><div><b>${d.pedidas}</b><span>por confirmar</span></div><div><b>${d.por_firmar}</b><span>esperan tu firma</span></div><div><b>${d.proximas.length}</b><span>próximas salidas</span></div><div><b class="importe">${ing}</b><span>alquileres de este mes</span></div></div>
+    <div class="resumen resumen-5"><div><b>${d.pedidas}</b><span>por confirmar</span></div><div><b>${d.proximas.length}</b><span>próximas salidas</span></div><div><b class="importe">${ing}</b><span>alquileres de este mes</span></div></div>
     ${alertas.map(([t, s]) => `<a class="ruta-card" href="#/admin/${s}"><span><b>Pendiente</b></span><span>${esc(t)}</span>${ico.flecha}</a>`).join('')}
     ${d.en_viaje ? caja('En viaje ahora', filaReserva(d.en_viaje)) : ''}
     ${caja('Próximas salidas', d.proximas.length ? d.proximas.map(filaReserva).join('') : '<p class="chico">No hay salidas confirmadas.</p>')}`,
@@ -240,7 +177,7 @@ async function panelReservas() {
   const { reservas, hoy } = await api('/alquileres/reservas');
   const g = [['Por confirmar', (x) => x.estado === 'pedida'], ['Próximas y en curso', (x) => !['pedida', 'cancelada'].includes(x.estado) && x.devolucion_fecha >= hoy], ['Terminadas', (x) => !['pedida', 'cancelada'].includes(x.estado) && x.devolucion_fecha < hoy], ['Canceladas', (x) => x.estado === 'cancelada']];
   marco('reservas', 'Reservas', reservas.length ? g.map(([t, f], i) => { const l = reservas.filter(f); if (i === 1) l.reverse(); return l.length ? caja(t, l.map(filaReserva).join('')) : ''; }).join('') : '<p class="bajada">Todavía no hay reservas.</p>',
-    '<a class="btn btn-cta" href="#/admin/reservas/nueva">Nueva reserva</a>');
+    '<div class="fila-acciones"><a class="btn btn-chico" href="/api/alquileres/contrato-en-blanco.pdf" target="_blank" rel="noopener">Contrato en blanco</a><a class="btn btn-cta" href="#/admin/reservas/nueva">Nueva reserva</a></div>');
 }
 
 async function panelReserva(id) {
@@ -249,19 +186,21 @@ async function panelReserva(id) {
   const v = config.valores;
   const info = nueva ? null : await api(`/alquileres/reservas/${id}`);
   const x = info?.reserva || { estado: 'confirmada', inquilino: {}, datos: { ...v, retiro_lugar: v.lugar, devolucion_lugar: v.lugar } };
-  const d = x.datos; const cerrado = ['firmada_inquilino', 'firmada'].includes(x.estado);
-  const pdf = `/api/alquileres/reservas/${id}/contrato.pdf`;
+  const d = x.datos;
+  // La última selección queda recordada en este dispositivo.
+  let elegidos = null;
+  try { elegidos = JSON.parse(localStorage.getItem('tc-contrato')); } catch { /* sin almacenamiento */ }
   marco('reservas', nueva ? 'Nueva reserva' : esc(x.inquilino.nombre || 'Reserva'), `
-    ${nueva ? '' : caja('Contrato', `<div class="cabecera"><span>${x.numero}</span>${chapa(x.estado)}</div>
-      ${info.faltan.length ? `<ul class="faltan">${info.faltan.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+    ${nueva ? '' : `${caja('Reserva', `<div class="cabecera"><span>${x.numero}</span>${chapa(x.estado)}</div>
       ${d.notas ? `<p class="chico">Nota: ${esc(d.notas)}</p>` : ''}
-      <div class="acciones-ficha"><a class="btn btn-borde" href="${pdf}" target="_blank" rel="noopener">${ico.bajar} Descargar contrato</a>
-      ${x.estado === 'pedida' ? '<button class="btn btn-cta" data-a="confirmar">Confirmar reserva</button>' : ''}
-      ${['confirmada', 'firmada_inquilino', 'firmada'].includes(x.estado) ? `<button class="btn ${x.estado === 'confirmada' ? 'btn-cta' : ''}" data-a="link" ${info.faltan.length ? 'disabled' : ''}>${x.estado === 'confirmada' ? 'Mandar a firmar' : 'Mandarle su copia'}</button>` : ''}
-      ${cerrado ? '<button class="btn" data-a="anular">Anular firmas y corregir</button>' : ''}${x.estado !== 'cancelada' ? '<button class="btn" data-a="cancelar">Cancelar reserva</button>' : ''}</div>
-      <div id="link" hidden></div>
-      ${x.estado === 'firmada_inquilino' && estado.usuario.rol === 'admin' ? `${panelFirma('yo', `Tu firma: ${esc(config.locador.nombre)}`)}<button class="btn btn-cta" data-a="firmar">Firmar y cerrar el contrato</button>` : ''}`)}
-    <form id="reserva" class="form-ancho" novalidate><fieldset class="limpio" ${cerrado ? 'disabled' : ''}>
+      <div class="acciones-ficha">${x.estado === 'pedida' ? '<button class="btn btn-cta" data-a="confirmar">Confirmar reserva</button>' : ''}
+      ${x.estado !== 'cancelada' ? '<button class="btn" data-a="link">Pedirle los datos</button><button class="btn" data-a="cancelar">Cancelar reserva</button>' : ''}</div><div id="link" hidden></div>`)}
+    ${caja('Contrato para imprimir', `<p class="chico">Elegí qué sale ya completo. El resto queda en blanco para escribirlo a mano, igual que las firmas y el acta (combustible, aguas y estado).</p>
+      ${info.avisos.length ? `<ul class="faltan">${info.avisos.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+      <div class="form-dos" id="grupos">${info.grupos.map((g) => `<label class="check opcion"><input type="checkbox" value="${g.id}" ${(Array.isArray(elegidos) ? elegidos.includes(g.id) : g.marcado) ? 'checked' : ''}><span>${esc(g.nombre)}</span></label>`).join('')}</div>
+      <div class="fila-acciones"><button type="button" class="btn btn-chico" data-todos="1">Marcar todo</button><button type="button" class="btn btn-chico" data-todos="">Nada</button></div>
+      <a class="btn btn-cta" id="imprimir" target="_blank" rel="noopener">${ico.bajar} Generar contrato</a>`)}`}
+    <form id="reserva" class="form-ancho" novalidate><fieldset class="limpio">
       ${caja('Fechas y lugar', dos(campo('retiro_fecha', 'Retiro', d.retiro_fecha, 'type="date" required'), campo('retiro_hora', 'Hora', d.retiro_hora, 'type="time" required')) + campo('retiro_lugar', 'Lugar de retiro', d.retiro_lugar)
         + dos(campo('devolucion_fecha', 'Devolución', d.devolucion_fecha, 'type="date" required'), campo('devolucion_hora', 'Hora', d.devolucion_hora, 'type="time" required')) + campo('devolucion_lugar', 'Lugar de devolución', d.devolucion_lugar))}
       ${caja('Precio', dos(elegir('moneda', 'Moneda', d.moneda, [['ARS', 'Pesos'], ['USD', 'Dólares']]), campo('precio_dia', 'Precio por día', d.precio_dia, 'type="number" min="0" step="any"'))
@@ -271,7 +210,7 @@ async function panelReserva(id) {
         + dos(campo('garantia', 'Garantía', d.garantia, 'type="number" min="0" step="any"'), elegir('garantia_medio', 'Cómo se paga', d.garantia_medio, [['', 'Elegir'], ['transferencia', 'Transferencia'], ['tarjeta', 'Tarjeta'], ['efectivo', 'Efectivo']]))
         + (nueva ? '' : `<p>Total: <b>${plata(x.total, d.moneda)}</b> por ${x.dias} días. Saldo: <b>${plata(x.saldo, d.moneda)}</b></p>`))}
       ${caja('Condiciones', dos(elegir('ripio', 'Caminos de ripio', d.ripio ? 1 : 0, [[0, 'No permitidos'], [1, 'Permitidos (según contrato)']]), campo('mascotas', 'Mascotas', d.mascotas ?? 0, 'type="number" min="0" max="5"')) + campo('notas', 'Notas internas (no van al contrato)', d.notas))}
-      ${caja('Cliente', `<p class="chico">Podés dejar vacío lo que no sepas: se lo pide el link antes de firmar.</p>${camposInquilino(x.inquilino, false)}`)}
+      ${caja('Cliente', `<p class="chico">Podés dejar vacío lo que no sepas y mandarle el link con "Pedirle los datos".</p>${camposInquilino(x.inquilino, false)}`)}
       ${caja('Conductores', bloqueConductores(x.inquilino, false))}
       <p class="error" id="error" hidden></p><button class="btn btn-cta ancho" type="submit">${nueva ? 'Crear reserva' : x.estado === 'pedida' ? 'Guardar y confirmar' : 'Guardar cambios'}</button></fieldset></form>`,
   '<a class="btn btn-chico" href="#/admin/reservas">Volver</a>');
@@ -281,18 +220,26 @@ async function panelReserva(id) {
     return api(`/alquileres/reservas${nueva ? '' : `/${id}`}`, { metodo: nueva ? 'POST' : 'PUT', cuerpo: { datos: { ...y, ripio: y.ripio === '1' }, inquilino: leerInquilino(form) } });
   };
   form.addEventListener('submit', (e) => { e.preventDefault(); trabajar(form.querySelector('[type=submit]'), async () => { const r = await guardar(); avisar('Guardado'); ir(`/admin/reservas/${r.id}`); }, form.querySelector('#error')); });
-  const pads = activarFirmas();
+  const $grupos = $app.querySelector('#grupos');
+  if ($grupos) {
+    const armar = () => {
+      const ids = [...$grupos.querySelectorAll(':checked')].map((c) => c.value);
+      try { localStorage.setItem('tc-contrato', JSON.stringify(ids)); } catch { /* sin almacenamiento */ }
+      $app.querySelector('#imprimir').href = `/api/alquileres/reservas/${id}/contrato.pdf?incluir=${ids.join(',')}`;
+    };
+    $grupos.addEventListener('change', armar);
+    $app.querySelectorAll('[data-todos]').forEach((b) => b.addEventListener('click', () => { $grupos.querySelectorAll('input').forEach((c) => { c.checked = !!b.dataset.todos; }); armar(); }));
+    armar();
+  }
   const post = (r, cuerpo = {}) => api(`/alquileres/reservas/${id}/${r}`, { metodo: 'POST', cuerpo });
   const aca = location.hash;
   const volver = async () => location.hash === aca && panelReserva(id).then(() => window.scrollTo(0, 0));
   const ACC = {
     confirmar: async () => { await guardar(); avisar('Reserva confirmada'); await volver(); },
     cancelar: async () => { if (confirm('¿Cancelar esta reserva? Las fechas quedan libres.')) { await post('cancelar'); await volver(); } },
-    anular: async () => { if (confirm('Se borran las firmas y el PDF firmado, y hay que firmar de nuevo. ¿Seguir?')) { await post('anular-firmas'); await volver(); } },
-    firmar: async () => { const f = pads.yo(); if (!f) throw new Error('Falta tu firma.'); await post('firmar', { firma: f }); avisar('Contrato firmado'); await volver(); },
     link: async () => {
       const { link } = await post('link');
-      const t = x.estado === 'confirmada' ? `¡Hola${x.inquilino.nombre ? `, ${x.inquilino.nombre.split(' ')[0]}` : ''}! Te paso el contrato del alquiler del ${fechaAr(x.retiro_fecha)} al ${fechaAr(x.devolucion_fecha)}. Revisá tus datos, leelo y firmalo desde acá: ${link}` : `¡Hola! Acá podés ver y guardar tu contrato firmado: ${link}`;
+      const t = `¡Hola${x.inquilino.nombre ? `, ${x.inquilino.nombre.split(' ')[0]}` : ''}! Para el alquiler del ${fechaAr(x.retiro_fecha)} al ${fechaAr(x.devolucion_fecha)} necesito que completes tus datos acá: ${link}`;
       const tel = (x.inquilino.telefono || '').replace(/\D/g, '');
       const $l = $app.querySelector('#link'); $l.hidden = false;
       $l.innerHTML = `<label class="campo"><span>Link personal (reemplaza al anterior)</span><input readonly value="${esc(link)}"></label><div class="acciones-ficha"><button class="btn" id="copiar">Copiar mensaje</button><a class="btn btn-ok" target="_blank" rel="noopener" href="https://wa.me/${tel.length >= 11 ? tel : ''}?text=${encodeURIComponent(t)}">Mandar por WhatsApp</a></div>`;
@@ -338,7 +285,7 @@ async function panelSeguro(cual) {
     <form id="poliza" class="form-ancho" novalidate>
       ${caja('Póliza', campo('aseguradora', 'Aseguradora', p.aseguradora) + dos(campo('numero', 'Número', p.numero), campo('rc', 'Límite de responsabilidad civil', p.rc)) + dos(campo('desde', 'Vigente desde', p.desde, 'type="date"'), campo('hasta', 'Vigente hasta', p.hasta, 'type="date"'))
         + campo('uso', 'Uso declarado', p.uso) + dos(campo('tel_siniestros', 'Teléfono de siniestros', p.tel_siniestros), campo('auxilio', 'Grúa (empresa y teléfono)', p.auxilio))
-        + `<label class="check"><input type="checkbox" name="ok" ${p.alquiler_confirmado ? 'checked' : ''}><span>Tengo por escrito que la aseguradora cubre el alquiler sin chofer. Sin esto no se pueden mandar contratos a firmar.</span></label>`)}
+        + `<label class="check"><input type="checkbox" name="ok" ${p.alquiler_confirmado ? 'checked' : ''}><span>Tengo por escrito que la aseguradora cubre el alquiler sin chofer.</span></label>`)}
       ${caja('Coberturas', `<div class="tabla-caja"><table class="tabla"><thead><tr><th>Evento</th><th>¿Cubre?</th><th>Hasta</th><th>Máximo del inquilino</th></tr></thead><tbody>${coberturas.map((c, i) => { const y = p.coberturas?.[i] || {}; return `<tr><td>${esc(c)}</td><td><select name="k${i}" aria-label="${esc(c)}: cubre">${[['', '—'], ['1', 'Sí'], ['0', 'No']].map(([k, t]) => `<option value="${k}" ${(y.cubre === true ? '1' : y.cubre === false ? '0' : '') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
         <td><input name="h${i}" value="${esc(y.hasta || '')}" aria-label="${esc(c)}: hasta"></td><td>${i === 0 ? 'Lo que supere el límite' : i === 14 ? 'El total' : `<input name="m${i}" value="${esc(y.maximo || '')}" aria-label="${esc(c)}: máximo">`}</td></tr>`; }).join('')}</tbody></table></div>`)}
       <p class="error" id="error" hidden></p><button class="btn btn-cta" type="submit">Guardar póliza</button>${p.id ? '<button type="button" class="btn" id="borrar">Borrar</button>' : ''}</form>`);
@@ -357,7 +304,7 @@ async function panelDatos() {
   const G = {
     locador: ['Tus datos', { nombre: 'Nombre completo', domicilio: 'Domicilio', dni: 'DNI', cuit: 'CUIT', telefono: 'Teléfono', email: 'Mail' }],
     vehiculo: ['Camioneta', { patente: 'Patente', modelo: 'Marca y modelo', tipo: 'Tipo', anio: 'Año', motor: 'Motor N.º', chasis: 'Chasis N.º', peso: 'Peso bruto total (kg)', altura: 'Altura con la carpa cerrada (m)', plazas_cinturon: 'Plazas con cinturón', plazas_dormir: 'Plazas para dormir' }],
-    valores: ['Precios habituales', { precio_dia: 'Precio por día', km_por_dia: 'Km por día (vacío = libre)', precio_km: 'Precio por km de más', limpieza: 'Limpieza final', garantia: 'Garantía', forma_pago: 'Forma de pago', retiro_hora: 'Hora de retiro', devolucion_hora: 'Hora de devolución', lugar: 'Lugar de retiro y devolución', lugar_firma: 'Ciudad donde se firma' }],
+    valores: ['Precios habituales', { precio_dia: 'Precio por día', km_por_dia: 'Km por día (vacío = libre)', precio_km: 'Precio por km de más', limpieza: 'Limpieza final', garantia: 'Garantía', forma_pago: 'Forma de pago', retiro_hora: 'Hora de retiro', devolucion_hora: 'Hora de devolución', lugar: 'Lugar de retiro y devolución' }],
     cargos: ['Cargos adicionales', { multa: 'Gestión por cada multa', limpieza: 'Limpieza extraordinaria', aguas: 'Aguas grises o baño sin vaciar', combustible: 'Combustible faltante: costo más', llaves: 'Pérdida de llaves: costo más', documentos: 'Pérdida de documentos: costo más' }],
   };
   const NUM = new Set(['precio_dia', 'km_por_dia', 'precio_km', 'limpieza', 'garantia']);
@@ -370,4 +317,19 @@ async function panelDatos() {
     for (const [k, v] of Object.entries(datosDe(form))) { const [g, n] = k.split('.'); x[g][n] = v; }
     await api('/alquileres/config', { metodo: 'PUT', cuerpo: x }); avisar('Guardado');
   }, form.querySelector('#error')); });
+}
+
+async function panelMail() {
+  const d = await api('/admin/mail');
+  marco('mail', 'Mail', `${caja('Gmail', `<p>${d.conectado ? `Conectado con <b>${esc(d.usuario || 'el servidor de mail')}</b>.` : 'Sin conectar: la app funciona igual, pero no manda mails.'}</p>
+      <p class="chico">Con Gmail conectado se mandan solos: el aviso de cada reserva nueva, la confirmación al cliente, la confirmación de la cuenta y "Olvidé mi contraseña".</p>
+      <ol class="pasos"><li>Entrá a la cuenta de Gmail que va a mandar los mails y activá la <a href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noopener">verificación en 2 pasos</a>.</li>
+      <li>Creá una <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">contraseña de aplicación</a> con el nombre "Terra Campers".</li><li>Pegá acá las 16 letras que te da Google. No es la contraseña de tu Gmail.</li></ol>
+      <form id="gmail" class="form-ancho" novalidate>${campo('usuario', 'Gmail', d.usuario || estado.usuario.email, 'type="email" autocomplete="off"')}${campo('clave', 'Contraseña de aplicación', '', 'type="password" autocomplete="off" placeholder="xxxx xxxx xxxx xxxx"')}
+      <p class="error" id="error" hidden></p><button class="btn btn-cta" type="submit">Conectar y mandar una prueba</button>${d.usuario ? '<button type="button" class="btn" id="desconectar">Desconectar</button>' : ''}</form>`)}`);
+  const form = $app.querySelector('#gmail');
+  form.addEventListener('submit', (e) => { e.preventDefault(); trabajar(form.querySelector('[type=submit]'), async () => {
+    const x = datosDe(form); await api('/admin/mail', { metodo: 'PUT', cuerpo: x }); avisar(`Listo: te mandamos una prueba a ${x.usuario}`); await panelMail();
+  }, form.querySelector('#error')); });
+  $app.querySelector('#desconectar')?.addEventListener('click', (e) => trabajar(e.target, async () => { await api('/admin/mail', { metodo: 'DELETE' }); await panelMail(); }));
 }

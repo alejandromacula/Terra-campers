@@ -33,6 +33,3 @@ export const config = {
   sesionDias: Number(env.SESION_DIAS || 60),
   linkHoras: Number(env.LINK_HORAS || 48),
 };
-
-// Sin usuario y contraseña de SMTP la app funciona igual: el registro no depende del mail.
-export const hayMail = !!(config.smtp.host && config.smtp.user && config.smtp.password);

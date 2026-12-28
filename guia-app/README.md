@@ -8,7 +8,7 @@ Web responsive que se instala en el teléfono como app ("Agregar a inicio"). La 
 - **Armá tu ruta:** elegís desde y hasta dónde y sugiere las paradas del medio. Un botón agrega cada lugar al viaje.
 - **Mi viaje:** ordenar, quitar, compartir y **Descargar para usar sin señal**, que guarda solo las fotos y textos de ese itinerario, no toda la región. Se sincroniza con la cuenta.
 - **Reservas:** calendario con fechas libres, precio y todos los datos para el contrato (cliente y conductores). El pedido queda por confirmar.
-- **Contrato:** PDF con los datos cargados, firma en pantalla con un link personal (sin cuenta) y constancia con fecha, IP y huella de los datos.
+- **Contrato:** PDF para imprimir y firmar en papel. Antes de generarlo se elige qué datos salen completos; el resto, el acta y las firmas se completan a mano.
 - **Administración** (rol `admin`): inicio con pendientes, reservas y contratos, disponibilidad (abrir, cerrar y bloquear fechas), seguro, datos y precios, y usuarios con exportación a CSV. El rol `operador` ve reservas y disponibilidad.
 
 ## Estructura
@@ -61,11 +61,13 @@ docker compose logs -f app
 
 **Primer admin y datos iniciales:** copiá `inicial.json` en `guia-app/privado/` antes de arrancar. Crea la cuenta de administrador y carga el locador, la camioneta y la póliza. Solo completa lo que todavía no existe, nunca pisa lo cargado desde el panel. La carpeta está en `.gitignore`: tiene datos personales y no va a GitHub.
 
-**Contratos:** no se pueden mandar a firmar hasta que haya una póliza que cubra las fechas, con todas las coberturas marcadas y la confirmación escrita de la aseguradora.
+**Póliza:** cada contrato toma sola la que cubre sus fechas. El panel avisa si falta o si no está marcada la confirmación escrita de la aseguradora.
 
 ### Mails
 
-Son opcionales. Cualquier SMTP sirve: Gmail con una contraseña de aplicación (gratis), Brevo, Mailgun o Amazon SES. Si usás un dominio propio, para que no caigan en Spam:
+Gmail se conecta desde **Admin > Mail** con una contraseña de aplicación: se prueba en el momento y se guarda cifrada con una clave derivada de `DB_PASSWORD` (si cambia, hay que conectarla de nuevo). El servidor tiene que poder salir por el puerto 465.
+
+También sirve cualquier otro SMTP con las variables `SMTP_*`. Si usás un dominio propio, para que no caigan en Spam:
 
 - Configurá **SPF y DKIM** del dominio que va en `MAIL_FROM`; tu proveedor de SMTP te da los registros DNS.
 

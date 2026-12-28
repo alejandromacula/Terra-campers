@@ -87,21 +87,17 @@ const ESQUEMA = [
     motivo VARCHAR(120) NOT NULL DEFAULT ''
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 
-  // inquilino: lo que completa quien alquila. contrato: copia de todo al firmar (no cambia más).
+  // inquilino: lo que completa quien alquila (al reservar o con el link que le manda el administrador).
   `CREATE TABLE IF NOT EXISTS reservas (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     usuario_id INT UNSIGNED NULL,
-    estado ENUM('pedida','confirmada','firmada_inquilino','firmada','cancelada') NOT NULL DEFAULT 'confirmada',
+    estado ENUM('pedida','confirmada','cancelada') NOT NULL DEFAULT 'confirmada',
     retiro_fecha CHAR(10) NOT NULL,
     devolucion_fecha CHAR(10) NOT NULL,
     datos JSON NOT NULL,
     inquilino JSON NOT NULL,
     link_hash CHAR(64) NULL UNIQUE,
     link_expira DATETIME NULL,
-    contrato JSON NULL,
-    firmas LONGTEXT NULL,
-    huella CHAR(64) NULL,
-    pdf LONGBLOB NULL,
     creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     actualizado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL,

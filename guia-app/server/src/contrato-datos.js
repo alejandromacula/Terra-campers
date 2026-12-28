@@ -5,11 +5,41 @@ export const COBERTURAS = [
   'Interior y equipamiento fijo del motorhome', 'Techo, carpa y toldo', 'Parte inferior del Vehículo', 'Objetos personales de los ocupantes',
 ];
 
+// Qué puede salir ya impreso en el contrato. Lo que no se elige queda en blanco para completar a mano.
+export const GRUPOS = [
+  { id: 'propios', nombre: 'Mis datos y la camioneta', marcado: true },
+  { id: 'nombre', nombre: 'Nombre y apellido del cliente', marcado: true },
+  { id: 'dni', nombre: 'DNI del cliente', marcado: true },
+  { id: 'cliente', nombre: 'Resto de sus datos (domicilio, teléfono, mail…)', marcado: false },
+  { id: 'conductores', nombre: 'Conductores y licencias', marcado: false },
+  { id: 'fechas', nombre: 'Fechas de retiro y devolución', marcado: true },
+  { id: 'horarios', nombre: 'Horarios', marcado: true },
+  { id: 'lugar', nombre: 'Lugar de retiro y devolución', marcado: false },
+  { id: 'precio', nombre: 'Precio, seña, garantía y cargos', marcado: false },
+  { id: 'condiciones', nombre: 'Kilometraje, ripio y mascotas', marcado: false },
+  { id: 'seguro', nombre: 'Póliza y coberturas', marcado: true },
+];
+// A qué grupo pertenece cada campo de la plantilla.
+export function grupoDe(campo) {
+  if (/^(loc_nombre|acta_locatario|aclaracion_contrato_locatario)$/.test(campo)) return 'nombre';
+  if (/^(loc_dni|dnif_contrato_locatario)$/.test(campo)) return 'dni';
+  if (/^(loc_|garantia_cbu)/.test(campo)) return 'cliente';
+  if (/^(aut_)?cond\d_/.test(campo)) return 'conductores';
+  if (/^(retiro_fecha|devolucion_fecha|aut_desde|aut_hasta|dias)$/.test(campo)) return 'fechas';
+  if (/_hora$/.test(campo)) return 'horarios';
+  if (/^(retiro|devolucion)_lugar$/.test(campo)) return 'lugar';
+  if (/^(km_|ripio_|mascotas_)/.test(campo)) return 'condiciones';
+  if (/^(precio_|importe_|adicionales_|sena_|moneda_|forma_pago|garantia|cargo_)/.test(campo)) return 'precio';
+  if (/^(aseguradora|poliza_|auxilio|cob\d|aut_aseguradora|aut_poliza)/.test(campo)) return 'seguro';
+  if (/contrato_n$/.test(campo)) return 'numero';
+  return 'propios';
+}
+
 export const CONFIG_VACIA = {
   locador: { nombre: '', domicilio: '', dni: '', cuit: '', telefono: '', email: '' },
   vehiculo: { patente: '', modelo: '', tipo: '', anio: '', motor: '', chasis: '', peso: '', altura: '', plazas_cinturon: '', plazas_dormir: '' },
   cargos: { multa: '', limpieza: '', aguas: '', combustible: '', llaves: '', documentos: '' },
-  valores: { moneda: 'ARS', precio_dia: '', km_por_dia: '', precio_km: '', limpieza: '', garantia: '', garantia_medio: 'transferencia', forma_pago: '', retiro_hora: '10:00', devolucion_hora: '10:00', lugar: '', lugar_firma: '' },
+  valores: { moneda: 'ARS', precio_dia: '', km_por_dia: '', precio_km: '', limpieza: '', garantia: '', garantia_medio: 'transferencia', forma_pago: '', retiro_hora: '10:00', devolucion_hora: '10:00', lugar: '' },
 };
 
 export const sumarDias = (f, n) => new Date(Date.parse(`${f}T00:00:00Z`) + n * 86400e3).toISOString().slice(0, 10);
@@ -90,7 +120,7 @@ export function limpiarReserva(x) {
   return r;
 }
 
-// completo = true: lo que hace falta para poder firmar.
+// completo = true: todo lo que se le pide al cliente.
 export function limpiarInquilino(x, { completo = false, reserva } = {}) {
   const q = {
     nombre: texto(x?.nombre, 120), nacimiento: texto(x?.nacimiento, 10), dni: texto(x?.dni, 30), cuil: texto(x?.cuil, 20), telefono: texto(x?.telefono, 40),
@@ -111,18 +141,8 @@ export function limpiarInquilino(x, { completo = false, reserva } = {}) {
   return q;
 }
 
-// Qué falta para poder mandar el contrato a firmar.
-export function faltantes(config, poliza, reserva) {
-  const f = [];
-  const L = config.locador; const V = config.vehiculo;
-  if (!(L.nombre && L.domicilio && L.dni && L.cuit && L.telefono)) f.push('Completá tus datos (nombre, domicilio, DNI, CUIT y teléfono).');
-  if (!(V.patente && V.modelo && V.tipo && V.anio && V.motor && V.chasis && V.peso)) f.push('Completá los datos de la camioneta.');
-  if (!poliza) f.push('No hay una póliza cargada que cubra todas las fechas del alquiler.');
-  else {
-    if (!poliza.alquiler_confirmado) f.push('Falta marcar que la aseguradora confirmó por escrito que cubre el alquiler sin chofer.');
-    if (poliza.coberturas.some((c) => c.cubre === null)) f.push('Marcá Sí o No en todas las coberturas de la póliza.');
-  }
-  if (reserva.precio_dia === null) f.push('Falta el precio por día.');
-  if (reserva.garantia === null || !reserva.garantia_medio) f.push('Falta la garantía y cómo se paga.');
-  return f;
+// Avisos antes de imprimir. No impiden hacerlo: lo que falte se puede completar a mano.
+export function avisos(poliza) {
+  if (!poliza) return ['No hay una póliza cargada que cubra todas las fechas de este alquiler.'];
+  return poliza.alquiler_confirmado ? [] : ['La cláusula 10.1 dice que la aseguradora sabe que la camioneta se alquila. Falta marcar en Seguro que lo tenés por escrito.'];
 }

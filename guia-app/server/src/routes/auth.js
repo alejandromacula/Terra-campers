@@ -1,19 +1,16 @@
 import { Router } from 'express';
 import { pool, uno } from '../db.js';
 import { crearLink, usarLink, iniciarSesion, cerrarSesion, limitar, requiereSesion } from '../auth.js';
-import { config, hayMail } from '../config.js';
+import { config } from '../config.js';
 import { cifrarClave, claveCorrecta, claveValida, CLAVE_MINIMA } from '../clave.js';
-import { mailConfirmar, mailIngresar } from '../mail.js';
+import { hayMail, mandar, mailConfirmar, mailIngresar } from '../mail.js';
 
 const r = Router();
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,180}\.[^\s@]{2,}$/;
 const limpiar = (s, max) => String(s || '').trim().replace(/\s+/g, ' ').slice(0, max);
 
 // Qué puede hacer la pantalla de ingreso: sin mail configurado no se ofrece recuperar la cuenta.
-r.get('/opciones', (_req, res) => res.json({ mail: hayMail }));
-
-// Un mail que falla nunca frena el registro.
-const mandar = (promesa) => promesa.catch((e) => console.error('No se pudo enviar el mail:', e.message));
+r.get('/opciones', async (_req, res, next) => { try { res.json({ mail: await hayMail() }); } catch (e) { next(e); } });
 
 // Registro: nombre, apellido, mail y contraseña. Entra en el momento, sin esperar ningún mail.
 r.post('/registro', limitar(10, 15), async (req, res, next) => {
@@ -41,7 +38,7 @@ r.post('/registro', limitar(10, 15), async (req, res, next) => {
       id = ins.insertId;
     }
     await iniciarSesion(res, id, req.get('user-agent'));
-    if (hayMail) mandar(crearLink(id, 'confirmar').then((link) => mailConfirmar({ email, nombre }, link)));
+    if (await hayMail()) mandar(crearLink(id, 'confirmar').then((link) => mailConfirmar({ email, nombre }, link)));
     res.json({ ok: true });
   } catch (e) {
     if (e.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Ya hay una cuenta con ese mail. Entrá con tu contraseña.' });
@@ -62,7 +59,7 @@ r.post('/ingresar', limitar(10, 15), async (req, res, next) => {
 // Olvidé mi contraseña: manda un link de un solo uso (solo si hay mail configurado).
 r.post('/recuperar', limitar(6, 15), async (req, res, next) => {
   try {
-    if (!hayMail) return res.status(400).json({ error: 'Escribinos por WhatsApp o Instagram y te ayudamos a recuperar la cuenta.' });
+    if (!(await hayMail())) return res.status(400).json({ error: 'Escribinos por WhatsApp o Instagram y te ayudamos a recuperar la cuenta.' });
     const email = limpiar(req.body.email, 190).toLowerCase();
     if (!EMAIL.test(email)) return res.status(400).json({ error: 'Revisá el mail: no parece válido.' });
     const usuario = await uno('SELECT * FROM usuarios WHERE email = ?', [email]);

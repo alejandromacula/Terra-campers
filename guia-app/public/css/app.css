@@ -218,7 +218,7 @@ img.sin-foto{visibility:hidden}
 .campo input,.campo select{width:100%}
 .portada .contenido{padding-top:28px}
 
-/* alquileres: formularios, calendario, firma y panel */
+/* alquileres: formularios, calendario y panel */
 .nav a span{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:899px){.nav a{font-size:10px;padding:0 2px}}
 .form-ancho{display:flex;flex-direction:column;gap:16px}
@@ -251,7 +251,6 @@ fieldset.limpio:disabled{opacity:.65}
 .cal-dias .medio{background:var(--verde-ok-suave)!important;border-color:rgba(127,211,160,.4)}
 .cal-dias .punta{background:var(--verde-ok)!important;color:#06200F}
 .ref{display:inline-block;width:13px;height:13px;border-radius:4px;vertical-align:-2px;margin-left:8px}
-.firma{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
-.firma>span{font-weight:600}
-.firma canvas{width:100%;height:170px;background:#fff;border-radius:16px;touch-action:none;cursor:crosshair}
 .datos div>span:last-child{font-weight:600;text-align:right}
+.opcion{align-items:center;padding:12px 14px;border-radius:14px;border:1px solid var(--borde);background:rgba(255,255,255,.04);color:var(--texto);cursor:pointer}
+.pasos{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;line-height:1.5}

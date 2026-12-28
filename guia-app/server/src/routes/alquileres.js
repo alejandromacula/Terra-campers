@@ -1,18 +1,18 @@
-// Alquileres: reservas, pólizas, datos del contrato, PDF y firma en pantalla.
+// Alquileres: reservas, disponibilidad, pólizas, datos del contrato y PDF para imprimir.
 import { Router } from 'express';
-import crypto from 'node:crypto';
 import { pool, uno, json } from '../db.js';
 import { requiereRol, requiereSesion, limitar, sha256, aleatorio } from '../auth.js';
 import { config as cfg } from '../config.js';
+import { hayMail, mandar, mailReservaConfirmada, mailReservaNueva } from '../mail.js';
 import { armarPdf } from '../contrato-pdf.js';
 import {
-  COBERTURAS, CONFIG_VACIA, ErrorDatos, calcular, esFecha, faltantes, hoyAr, limpiarConfig, limpiarInquilino, limpiarPoliza, limpiarReserva,
+  COBERTURAS, CONFIG_VACIA, ErrorDatos, GRUPOS, avisos, calcular, esFecha, hoyAr, limpiarConfig, limpiarInquilino, limpiarPoliza, limpiarReserva,
   limpiarReservas, RESERVAS_VACIO, sumarDias,
 } from '../contrato-datos.js';
 
 const envolver = (f) => (req, res, next) => Promise.resolve(f(req, res)).catch(next);
 const numeroContrato = (f) => `TC-${f.retiro_fecha.slice(0, 4)}-${String(f.id).padStart(4, '0')}`;
-const COLUMNAS = `id, usuario_id, estado, retiro_fecha, devolucion_fecha, datos, inquilino, link_expira, contrato, firmas, huella, pdf IS NOT NULL tiene_pdf, creado_en`;
+const COLUMNAS = `id, usuario_id, estado, retiro_fecha, devolucion_fecha, datos, inquilino, creado_en`;
 
 async function leerConfig() {
   const f = await uno('SELECT datos FROM configuracion WHERE id = 1');
@@ -30,46 +30,23 @@ async function polizaPara(desde, hasta) {
 async function buscar(donde, valor) {
   const f = await uno(`SELECT ${COLUMNAS} FROM reservas WHERE ${donde}`, [valor]);
   if (!f) throw new ErrorDatos('No encontramos esa reserva.', 404);
-  return { ...f, datos: json(f.datos), inquilino: json(f.inquilino), contrato: f.contrato && json(f.contrato), firmas: f.firmas ? JSON.parse(f.firmas) : null };
+  return { ...f, datos: json(f.datos), inquilino: json(f.inquilino) };
 }
-const firmado = (f) => ['firmada_inquilino', 'firmada'].includes(f.estado);
-
-// Los datos con los que se arma el contrato. Una vez firmado se usa la copia guardada.
 async function datosContrato(f) {
-  if (f.contrato) return f.contrato;
   const [config, poliza] = await Promise.all([leerConfig(), polizaPara(f.retiro_fecha, f.devolucion_fecha)]);
-  const { notas, ...reserva } = f.datos;
-  return { numero: numeroContrato(f), config, poliza, reserva: { ...reserva, inquilino: f.inquilino, fecha_firma: hoyAr() } };
+  return { numero: numeroContrato(f), config, poliza, reserva: { ...f.datos, inquilino: f.inquilino } };
 }
-const huellaDe = (d) => crypto.createHash('sha256').update(JSON.stringify(ordenar(d))).digest('hex');
-const ordenar = (v) => (Array.isArray(v) ? v.map(ordenar) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, ordenar(v[k])])) : v);
-
-function leerFirma(dato) {
-  const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(dato || '');
-  const b = m && Buffer.from(m[1], 'base64');
-  if (!b || b.length < 200 || b.length > 250e3 || b.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') throw new ErrorDatos('Falta la firma o no se pudo leer. Firmá de nuevo.');
-  return b.toString('base64');
-}
-const conImagen = (x) => x && { ...x, imagen: Buffer.from(x.imagen, 'base64') };
-async function pdfDe(f) {
-  if (f.tiene_pdf) return (await uno('SELECT pdf FROM reservas WHERE id = ?', [f.id])).pdf;
-  const q = f.firmas;
-  const firmas = q ? { locatario: conImagen(q.locatario), conductores: q.conductores.map(conImagen), locador: conImagen(q.locador) } : {};
-  return armarPdf(await datosContrato(f), firmas, f.huella || '');
-}
-async function mandarPdf(res, f) {
-  const pdf = await pdfDe(f);
-  res.set({ 'Content-Type': 'application/pdf', 'Cache-Control': 'private, no-store', 'Content-Disposition': `inline; filename="Contrato ${numeroContrato(f)}.pdf"` });
+const mandarPdf = (res, pdf, nombre) => {
+  res.set({ 'Content-Type': 'application/pdf', 'Cache-Control': 'private, no-store', 'Content-Disposition': `inline; filename="${nombre}.pdf"` });
   res.send(pdf);
-}
+};
 async function chocaCon(desde, hasta, id = 0, publico = false) {
   const f = await uno(`SELECT id, retiro_fecha, inquilino FROM reservas WHERE estado NOT IN ('pedida','cancelada') AND id <> ? AND retiro_fecha < ? AND devolucion_fecha > ? LIMIT 1`, [id, hasta, desde]);
   if (f && publico) throw new ErrorDatos('Esas fechas ya están ocupadas. Elegí otras.', 409);
   if (f) throw new ErrorDatos(`Esas fechas se pisan con la reserva ${numeroContrato(f)}${json(f.inquilino).nombre ? ` de ${json(f.inquilino).nombre}` : ''}.`, 409);
 }
 const resumen = (f) => ({
-  id: f.id, numero: numeroContrato(f), estado: f.estado, retiro_fecha: f.retiro_fecha, devolucion_fecha: f.devolucion_fecha, inquilino: f.inquilino, datos: f.datos,
-  link_vigente: !!(f.link_expira && f.link_expira > new Date()), firmas: f.firmas && { locatario: f.firmas.locatario?.fecha, locador: f.firmas.locador?.fecha }, ...calcular(f.datos),
+  id: f.id, numero: numeroContrato(f), estado: f.estado, retiro_fecha: f.retiro_fecha, devolucion_fecha: f.devolucion_fecha, inquilino: f.inquilino, datos: f.datos, ...calcular(f.datos),
 });
 
 // ---------- panel (admin y operador) ----------
@@ -79,7 +56,7 @@ panel.use(requiereRol('admin', 'operador'), (_req, res, next) => { res.set('Cach
 panel.get('/inicio', envolver(async (_req, res) => {
   const hoy = hoyAr();
   const [filas] = await pool.query(`SELECT ${COLUMNAS} FROM reservas WHERE estado <> 'cancelada' ORDER BY retiro_fecha`);
-  const lista = filas.map((f) => resumen({ ...f, datos: json(f.datos), inquilino: json(f.inquilino), firmas: f.firmas ? JSON.parse(f.firmas) : null }));
+  const lista = filas.map((f) => resumen({ ...f, datos: json(f.datos), inquilino: json(f.inquilino) }));
   const firmes = lista.filter((x) => x.estado !== 'pedida');
   const ingresos = {};
   for (const x of firmes) if (x.retiro_fecha.startsWith(hoy.slice(0, 7)) && x.total !== null) ingresos[x.datos.moneda] = (ingresos[x.datos.moneda] || 0) + x.total;
@@ -89,7 +66,7 @@ panel.get('/inicio', envolver(async (_req, res) => {
   res.json({
     hoy, ingresos, pedidas: lista.filter((x) => x.estado === 'pedida').length,
     en_viaje: firmes.find((x) => x.retiro_fecha <= hoy && x.devolucion_fecha >= hoy) || null,
-    proximas: firmes.filter((x) => x.retiro_fecha > hoy).slice(0, 5), por_firmar: lista.filter((x) => x.estado === 'firmada_inquilino').length,
+    proximas: firmes.filter((x) => x.retiro_fecha > hoy).slice(0, 5),
     poliza: vigente, poliza_ultima: u?.hasta || null, datos_completos: !!(config.locador.dni && config.vehiculo.patente),
   });
 }));
@@ -143,12 +120,12 @@ panel.delete('/polizas/:id', requiereRol('admin'), envolver(async (req, res) => 
 
 panel.get('/reservas', envolver(async (_req, res) => {
   const [filas] = await pool.query(`SELECT ${COLUMNAS} FROM reservas ORDER BY retiro_fecha DESC, id DESC LIMIT 500`);
-  res.json({ hoy: hoyAr(), reservas: filas.map((f) => resumen({ ...f, datos: json(f.datos), inquilino: json(f.inquilino), firmas: f.firmas ? JSON.parse(f.firmas) : null })) });
+  res.json({ hoy: hoyAr(), reservas: filas.map((f) => resumen({ ...f, datos: json(f.datos), inquilino: json(f.inquilino) })) });
 }));
 panel.get('/reservas/:id', envolver(async (req, res) => {
   const f = await buscar('id = ?', Number(req.params.id));
-  const d = await datosContrato(f);
-  res.json({ reserva: resumen(f), faltan: firmado(f) ? [] : faltantes(d.config, d.poliza, f.datos), poliza: d.poliza && { aseguradora: d.poliza.aseguradora, numero: d.poliza.numero, hasta: d.poliza.hasta } });
+  const { poliza } = await datosContrato(f);
+  res.json({ reserva: resumen(f), avisos: avisos(poliza), grupos: GRUPOS });
 }));
 panel.post('/reservas', envolver(async (req, res) => {
   const d = limpiarReserva(req.body.datos || {});
@@ -159,13 +136,12 @@ panel.post('/reservas', envolver(async (req, res) => {
 }));
 panel.put('/reservas/:id', envolver(async (req, res) => {
   const f = await buscar('id = ?', Number(req.params.id));
-  if (firmado(f)) throw new ErrorDatos('El contrato ya tiene una firma. Para cambiarlo, primero anulá las firmas.', 409);
   const d = limpiarReserva(req.body.datos || {});
   const q = limpiarInquilino(req.body.inquilino);
   await chocaCon(d.retiro_fecha, d.devolucion_fecha, f.id);
-  const [r] = await pool.query("UPDATE reservas SET retiro_fecha = ?, devolucion_fecha = ?, datos = ?, inquilino = ?, estado = 'confirmada' WHERE id = ? AND estado IN ('pedida','confirmada','cancelada')",
+  await pool.query("UPDATE reservas SET retiro_fecha = ?, devolucion_fecha = ?, datos = ?, inquilino = ?, estado = 'confirmada' WHERE id = ?",
     [d.retiro_fecha, d.devolucion_fecha, JSON.stringify(d), JSON.stringify(q), f.id]);
-  if (!r.affectedRows) throw new ErrorDatos('El contrato se firmó mientras lo editabas. Actualizá la página.', 409);
+  if (f.estado === 'pedida' && q.email && await hayMail()) mandar(mailReservaConfirmada({ email: q.email, nombre: q.nombre, desde: d.retiro_fecha, hasta: d.devolucion_fecha, hora: d.retiro_hora, lugar: d.retiro_lugar }));
   res.json({ id: f.id });
 }));
 panel.post('/reservas/:id/cancelar', envolver(async (req, res) => {
@@ -173,87 +149,39 @@ panel.post('/reservas/:id/cancelar', envolver(async (req, res) => {
   await pool.query("UPDATE reservas SET estado = 'cancelada', link_hash = NULL, link_expira = NULL WHERE id = ?", [f.id]);
   res.json({ ok: true });
 }));
-// Vuelve atrás un contrato firmado para corregirlo: hay que firmarlo de nuevo.
-panel.post('/reservas/:id/anular-firmas', envolver(async (req, res) => {
-  const f = await buscar('id = ?', Number(req.params.id));
-  if (!firmado(f)) throw new ErrorDatos('Este contrato no tiene firmas.');
-  await pool.query("UPDATE reservas SET estado = 'confirmada', contrato = NULL, firmas = NULL, huella = NULL, pdf = NULL, link_hash = NULL, link_expira = NULL WHERE id = ?", [f.id]);
-  res.json({ ok: true });
-}));
-async function crearLinkFirma(f) {
-  if (f.estado === 'pedida' || f.estado === 'cancelada') throw new ErrorDatos('Primero confirmá la reserva.');
-  if (!firmado(f)) {
-    const d = await datosContrato(f);
-    const faltan = faltantes(d.config, d.poliza, f.datos);
-    if (faltan.length) throw new ErrorDatos(faltan.join(' '));
-  }
-  // Sirve hasta 30 días después de la devolución, para que el inquilino pueda bajar su copia.
-  const vence = new Date(Math.max(Date.parse(`${f.devolucion_fecha}T00:00:00Z`), Date.now()) + 30 * 86400e3);
-  const token = aleatorio();
-  await pool.query('UPDATE reservas SET link_hash = ?, link_expira = ? WHERE id = ?', [sha256(token), vence, f.id]);
-  return token;
-}
+// Link personal para que el cliente complete sus datos sin tener cuenta.
 panel.post('/reservas/:id/link', envolver(async (req, res) => {
-  const token = await crearLinkFirma(await buscar('id = ?', Number(req.params.id)));
-  res.json({ link: `${cfg.baseUrl}/#/firmar/${token}` });
-}));
-panel.post('/reservas/:id/firmar', requiereRol('admin'), envolver(async (req, res) => {
   const f = await buscar('id = ?', Number(req.params.id));
-  if (f.estado !== 'firmada_inquilino') throw new ErrorDatos('Primero tiene que firmar el inquilino.', 409);
-  const L = f.contrato.config.locador;
-  f.firmas.locador = { nombre: L.nombre, dni: L.dni, imagen: leerFirma(req.body.firma), fecha: new Date().toISOString(), ip: req.ip };
-  const pdf = await pdfDe(f);
-  const [r] = await pool.query("UPDATE reservas SET estado = 'firmada', firmas = ?, pdf = ? WHERE id = ? AND estado = 'firmada_inquilino' AND huella = ?", [JSON.stringify(f.firmas), pdf, f.id, f.huella]);
-  if (!r.affectedRows) throw new ErrorDatos('El contrato cambió. Actualizá la página.', 409);
-  res.json({ ok: true });
+  if (f.estado === 'cancelada') throw new ErrorDatos('Esta reserva está cancelada.');
+  const token = aleatorio();
+  await pool.query('UPDATE reservas SET link_hash = ?, link_expira = ? WHERE id = ?', [sha256(token), new Date(`${f.devolucion_fecha}T23:59:59Z`), f.id]);
+  res.json({ link: `${cfg.baseUrl}/#/mis-datos/${token}` });
 }));
-panel.get('/reservas/:id/contrato.pdf', envolver(async (req, res) => mandarPdf(res, await buscar('id = ?', Number(req.params.id)))));
+panel.get('/contrato-en-blanco.pdf', envolver(async (_req, res) => mandarPdf(res, await armarPdf(null), 'Contrato en blanco')));
+panel.get('/reservas/:id/contrato.pdf', envolver(async (req, res) => {
+  const d = await datosContrato(await buscar('id = ?', Number(req.params.id)));
+  mandarPdf(res, await armarPdf(d, String(req.query.incluir || '').split(',')), `Contrato ${d.numero}`);
+}));
 
-// ---------- link del inquilino (sin cuenta) ----------
+// ---------- link del cliente (sin cuenta) ----------
 export const publicas = Router();
-publicas.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+publicas.use(limitar(100, 15), (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 async function porToken(req) {
   const t = String(req.params.token || '');
   const f = t.length === 43 ? await buscar('link_expira > UTC_TIMESTAMP() AND link_hash = ?', sha256(t)).catch((e) => { if (e.estado !== 404) throw e; }) : null;
   if (!f || f.estado === 'cancelada') throw new ErrorDatos('Este link venció o ya no sirve. Pedile uno nuevo a Terra Campers.', 404);
   return f;
 }
-const abiertas = limitar(200, 15);
-publicas.get('/:token', abiertas, envolver(async (req, res) => {
+publicas.get('/:token', envolver(async (req, res) => {
   const f = await porToken(req);
-  const d = await datosContrato(f);
-  const { retiro_fecha, retiro_hora, retiro_lugar, devolucion_fecha, devolucion_hora, devolucion_lugar, moneda, garantia, sena } = d.reserva;
-  res.json({
-    numero: d.numero, estado: f.estado, vehiculo: d.config.vehiculo.modelo, inquilino: f.inquilino, huella: f.huella || huellaDe(d),
-    reserva: { retiro_fecha, retiro_hora, retiro_lugar, devolucion_fecha, devolucion_hora, devolucion_lugar, moneda, garantia, sena, ...calcular(d.reserva) },
-  });
+  const { retiro_fecha, retiro_hora, retiro_lugar, devolucion_fecha, devolucion_hora, moneda, garantia } = f.datos;
+  res.json({ numero: numeroContrato(f), vehiculo: (await leerConfig()).vehiculo.modelo, inquilino: f.inquilino,
+    reserva: { retiro_fecha, retiro_hora, retiro_lugar, devolucion_fecha, devolucion_hora, moneda, garantia, ...calcular(f.datos) } });
 }));
-publicas.put('/:token/datos', limitar(40, 15), envolver(async (req, res) => {
+publicas.put('/:token', envolver(async (req, res) => {
   const f = await porToken(req);
-  if (firmado(f)) throw new ErrorDatos('El contrato ya está firmado.', 409);
   const q = limpiarInquilino(req.body, { completo: true, reserva: f.datos });
-  await pool.query("UPDATE reservas SET inquilino = ? WHERE id = ? AND estado = 'confirmada'", [JSON.stringify(q), f.id]);
-  res.json({ inquilino: q, huella: huellaDe(await datosContrato({ ...f, inquilino: q })) });
-}));
-publicas.get('/:token/contrato.pdf', limitar(60, 15), envolver(async (req, res) => mandarPdf(res, await porToken(req))));
-publicas.post('/:token/firmar', limitar(20, 15), envolver(async (req, res) => {
-  const f = await porToken(req);
-  if (firmado(f)) throw new ErrorDatos('El contrato ya está firmado.', 409);
-  if (req.body.acepta !== true) throw new ErrorDatos('Marcá que leíste y aceptás el contrato.');
-  const d = await datosContrato(f);
-  const faltan = faltantes(d.config, d.poliza, f.datos);
-  if (faltan.length) throw new ErrorDatos('El contrato todavía no está listo. Avisale a Terra Campers.', 409);
-  const q = limpiarInquilino(f.inquilino, { completo: true, reserva: f.datos });
-  const huella = huellaDe(d);
-  // Solo se firma exactamente lo que se mostró en pantalla.
-  if (req.body.huella !== huella) throw new ErrorDatos('El contrato cambió desde que lo abriste. Volvé a leerlo antes de firmar.', 409);
-  const datos = { fecha: new Date().toISOString(), ip: req.ip, dispositivo: String(req.get('user-agent') || '').slice(0, 255) };
-  const locatario = { nombre: q.nombre, dni: q.dni, imagen: leerFirma(req.body.firma), ...datos };
-  const mismo = (a, b) => a.replace(/\W/g, '') === b.replace(/\W/g, '');
-  const conductores = q.conductores.map((c, i) => (mismo(c.dni, q.dni) ? locatario : { nombre: c.nombre, dni: c.dni, imagen: leerFirma(req.body.conductores?.[i]), ...datos }));
-  const [r] = await pool.query("UPDATE reservas SET estado = 'firmada_inquilino', contrato = ?, firmas = ?, huella = ? WHERE id = ? AND estado = 'confirmada' AND link_hash = ?",
-    [JSON.stringify(d), JSON.stringify({ locatario, conductores }), huella, f.id, sha256(req.params.token)]);
-  if (!r.affectedRows) throw new ErrorDatos('No se pudo guardar la firma. Probá de nuevo.', 409);
+  await pool.query('UPDATE reservas SET inquilino = ? WHERE id = ?', [JSON.stringify(q), f.id]);
   res.json({ ok: true });
 }));
 
@@ -280,7 +208,7 @@ pedidos.get('/disponibilidad', envolver(async (_req, res) => {
 pedidos.get('/', envolver(async (req, res) => {
   const [filas] = await pool.query(`SELECT ${COLUMNAS} FROM reservas WHERE usuario_id = ? ORDER BY retiro_fecha DESC`, [req.usuario.id]);
   res.json({ reservas: filas.map((f) => {
-    const { id, numero, estado, retiro_fecha, devolucion_fecha, dias, total, saldo, datos } = resumen({ ...f, datos: json(f.datos), inquilino: json(f.inquilino), firmas: null });
+    const { id, numero, estado, retiro_fecha, devolucion_fecha, dias, total, saldo, datos } = resumen({ ...f, datos: json(f.datos), inquilino: json(f.inquilino) });
     return { id, numero, estado, retiro_fecha, devolucion_fecha, dias, total, saldo, moneda: datos.moneda };
   }) });
 }));
@@ -300,14 +228,6 @@ pedidos.post('/', limitar(8, 60), envolver(async (req, res) => {
   const q = limpiarInquilino(req.body.inquilino, { completo: true, reserva: d });
   const [r] = await pool.query("INSERT INTO reservas (usuario_id, estado, retiro_fecha, devolucion_fecha, datos, inquilino) VALUES (?,'pedida',?,?,?,?)",
     [req.usuario.id, desde, hasta, JSON.stringify(d), JSON.stringify(q)]);
+  if (await hayMail()) mandar(mailReservaNueva({ id: r.insertId, nombre: q.nombre, desde, hasta }));
   res.json({ id: r.insertId });
-}));
-
-pedidos.post('/:id/link', limitar(20, 15), envolver(async (req, res) => {
-  const f = await buscar('id = ?', Number(req.params.id));
-  if (f.usuario_id !== req.usuario.id) throw new ErrorDatos('No encontramos esa reserva.', 404);
-  const token = await crearLinkFirma(f).catch((e) => {
-    throw e instanceof ErrorDatos ? new ErrorDatos('Todavía estamos preparando tu contrato. Te avisamos apenas esté.', 409) : e;
-  });
-  res.json({ token });
 }));

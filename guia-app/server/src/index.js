@@ -11,7 +11,7 @@ import { ErrorDatos } from './contrato-datos.js';
 import rutasAuth from './routes/auth.js';
 import rutasItinerarios from './routes/itinerarios.js';
 import rutasAdmin from './routes/admin.js';
-import { panel as rutasAlquiler, publicas as rutasFirma, pedidos as rutasPedidos } from './routes/alquileres.js';
+import { panel as rutasAlquiler, publicas as rutasDatos, pedidos as rutasPedidos } from './routes/alquileres.js';
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'public');
 const app = express();
@@ -27,8 +27,6 @@ app.use((req, res, next) => {
   });
   next();
 });
-// Las firmas viajan como imagen: solo esas rutas aceptan pedidos más grandes.
-app.use(['/api/firma', '/api/alquileres'], express.json({ limit: '1mb' }));
 app.use(express.json({ limit: '50kb' }));
 app.use(cookieParser());
 app.use(cargarUsuario);
@@ -38,7 +36,7 @@ app.use('/api/auth', rutasAuth);
 app.use('/api/itinerarios', rutasItinerarios);
 app.use('/api/admin', rutasAdmin);
 app.use('/api/alquileres', rutasAlquiler);
-app.use('/api/firma', rutasFirma);
+app.use('/api/mis-datos', rutasDatos);
 app.use('/api/pedidos', rutasPedidos);
 
 // El contenido de la guía solo para cuentas confirmadas: es lo que se da a cambio del mail.
@@ -58,7 +56,7 @@ app.get('*', (_req, res) => res.sendFile(path.join(raiz, 'index.html')));
 
 app.use((err, _req, res, _next) => {
   if (err instanceof ErrorDatos) return res.status(err.estado).json({ error: err.message });
-  if (err.type === 'entity.too.large') return res.status(413).json({ error: 'El archivo o la firma es demasiado grande.' });
+  if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Es demasiado texto.' });
   console.error(err);
   res.status(500).json({ error: 'Algo salió mal. Probá de nuevo en un rato.' });
 });
