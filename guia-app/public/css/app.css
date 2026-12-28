@@ -62,7 +62,7 @@ p{margin:0}
 .fila-scroll::-webkit-scrollbar{display:none}
 
 /* barra de navegación: flotante abajo en celular */
-.nav{position:fixed;z-index:50;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(var(--abajo) + 10px);height:68px;padding:6px;border-radius:24px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;background:rgba(11,22,16,.82);-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%);border:1px solid var(--borde);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 10px 40px rgba(0,0,0,.5)}
+.nav{position:fixed;z-index:50;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(var(--abajo) + 10px);height:68px;padding:6px;border-radius:24px;display:grid;grid-template-columns:repeat(var(--n,5),minmax(0,1fr));gap:2px;background:rgba(11,22,16,.82);-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%);border:1px solid var(--borde);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 10px 40px rgba(0,0,0,.5)}
 .nav a{border-radius:18px;color:var(--texto-3);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;font-weight:600}
 .nav a[aria-current=page]{background:rgba(240,112,42,.16);color:var(--naranja-claro)}
 .nav .marca{display:none}
@@ -217,3 +217,41 @@ img.sin-foto{visibility:hidden}
 .form .dos{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .campo input,.campo select{width:100%}
 .portada .contenido{padding-top:28px}
+
+/* alquileres: formularios, calendario, firma y panel */
+.nav a span{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:899px){.nav a{font-size:10px;padding:0 2px}}
+.form-ancho{display:flex;flex-direction:column;gap:16px}
+.form-dos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
+.panel>p,.panel li{line-height:1.5}
+fieldset.limpio{border:0;margin:0;padding:0;min-width:0;display:flex;flex-direction:column;gap:16px}
+fieldset.limpio:disabled{opacity:.65}
+.conductor{border:1px solid var(--borde);border-radius:18px;padding:14px;margin:0 0 12px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.conductor legend{padding:0 6px;font-size:13px;font-weight:700;color:var(--texto-2)}
+#resto{display:flex;flex-direction:column;gap:16px}
+.angosta{max-width:760px}
+.fila{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);color:var(--texto)}
+.fila>span:first-child{min-width:0;flex:1 1 200px}
+.fila b,.fila .chico{display:block}
+.fila-acciones{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.faltan{margin:0;padding:12px 14px 12px 32px;border-radius:14px;background:var(--naranja-suave);color:#FFD3BA;font-size:14px}
+.resumen .importe{font-size:18px;overflow-wrap:anywhere}
+.solapas .chip[aria-current=page]{border-color:rgba(255,255,255,.5);background:rgba(255,255,255,.14);color:var(--texto)}
+.tabla input{width:100%;min-width:110px;background:var(--fondo-2);border:1px solid var(--borde);border-radius:8px;padding:7px 8px;font-size:16px}
+.cal{max-width:460px}
+.cal b{text-transform:capitalize}
+.cal-dias{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:10px;text-align:center}
+.cal-dias span{font-size:12px;color:var(--texto-4);padding:4px 0}
+.cal-dias button{aspect-ratio:1;min-height:40px;border:1px solid var(--borde);border-radius:12px;background:rgba(255,255,255,.05);font-weight:600;font-size:15px;padding:0}
+.cal-dias button:disabled{color:var(--texto-4);background:transparent;border-color:transparent;cursor:default}
+.cal-dias .ocupado,.ref.ocupado{background:rgba(240,112,42,.38)!important;color:#FFD3BA}
+.cal-dias .ocupado:disabled{text-decoration:line-through}
+.cal-dias .pedido,.ref.pedido{background:rgba(240,112,42,.14)!important}
+.cal-dias .bloqueado,.ref.bloqueado{background:rgba(255,255,255,.24)!important}
+.cal-dias .medio{background:var(--verde-ok-suave)!important;border-color:rgba(127,211,160,.4)}
+.cal-dias .punta{background:var(--verde-ok)!important;color:#06200F}
+.ref{display:inline-block;width:13px;height:13px;border-radius:4px;vertical-align:-2px;margin-left:8px}
+.firma{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.firma>span{font-weight:600}
+.firma canvas{width:100%;height:170px;background:#fff;border-radius:16px;touch-action:none;cursor:crosshair}
+.datos div>span:last-child{font-weight:600;text-align:right}

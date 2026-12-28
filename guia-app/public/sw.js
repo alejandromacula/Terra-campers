@@ -1,6 +1,6 @@
 // Service worker: la app abre sin señal y muestra lo que se descargó.
-const VERSION = 'tc-app-v1';
-const APP = ['/', '/index.html', '/css/app.css', '/js/app.js', '/js/api.js', '/js/estado.js', '/js/offline.js', '/js/iconos.js',
+const VERSION = 'tc-app-v2';
+const APP = ['/', '/index.html', '/css/app.css', '/js/app.js', '/js/api.js', '/js/estado.js', '/js/offline.js', '/js/iconos.js', '/js/alquileres.js', '/js/calendario.js',
   '/manifest.webmanifest', '/marca/logo-blanco.png', '/icons/icon-192.png', '/img/portada.webp'];
 const RECIENTES = 'tc-recientes'; // fotos vistas hace poco (con tope)
 const TOPE = 300;

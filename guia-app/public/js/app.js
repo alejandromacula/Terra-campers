@@ -6,6 +6,7 @@ import {
   enViaje, alternarEnViaje, agregarVarios, moverEnViaje, renombrarViaje, usarViaje,
 } from './estado.js';
 import * as offline from './offline.js';
+import * as alquileres from './alquileres.js';
 
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
@@ -38,19 +39,24 @@ function leerRuta() {
 }
 const ir = (ruta) => { if (location.hash === '#' + ruta) enrutar(); else location.hash = ruta; };
 
+alquileres.preparar({ $app, esc, avisar, ir, estado });
+
 // ---------- barra de navegación ----------
 const SECCIONES = [
   ['explorar', 'Explorar', ico.explorar],
-  ['ruta', 'Armá tu ruta', ico.ruta],
+  ['ruta', 'Rutas', ico.ruta],
   ['viaje', 'Mi viaje', ico.viaje],
+  ['camper', 'Reservar', ico.camper],
   ['perfil', 'Perfil', ico.perfil],
 ];
+const esAdmin = () => ['admin', 'operador'].includes(estado.usuario?.rol);
 function pintarNav(actual) {
-  if (!estado.usuario?.confirmado) { $nav.hidden = true; return; }
+  if (!estado.usuario) { $nav.hidden = true; return; }
   $nav.hidden = false;
+  $nav.style.setProperty('--n', SECCIONES.length + (esAdmin() ? 1 : 0));
   const n = estado.viaje.lugares.length;
   $nav.innerHTML = `<a class="marca" href="#/explorar" aria-label="Inicio"><img src="/marca/logo-blanco.png" alt="Terra Campers"></a>` +
-    SECCIONES.map(([id, nombre, icono]) => `<a href="#/${id}" ${actual === id ? 'aria-current="page"' : ''}>${icono}<span>${id === 'viaje' && n ? `${nombre} · ${n}` : nombre}</span></a>`).join('');
+    [...SECCIONES, ...(esAdmin() ? [['admin', 'Admin', ico.admin]] : [])].map(([id, nombre, icono]) => `<a href="#/${id}" ${actual === id ? 'aria-current="page"' : ''}>${icono}<span>${id === 'viaje' && n ? `${nombre} · ${n}` : nombre}</span></a>`).join('');
 }
 
 // ---------- tarjetas reutilizables ----------
@@ -137,7 +143,7 @@ function vistaPortada(params) {
     <div class="arriba"><img class="logo logo-grande" src="/marca/logo-blanco.png" alt="Terra Campers">
       <a class="btn btn-chico vidrio" href="#/ingresar">Ya tengo cuenta</a></div>
     <div class="contenido">
-      <span class="eyebrow">Guía de Ruta · gratis</span>
+      <span class="eyebrow">Terra Campers · guía gratis</span>
       <h1>Argentina en camper</h1>
       <p class="sub">154 lugares del Norte a Tierra del Fuego: dónde dormir, cómo está el camino y qué no perderse. Armá tu viaje y guardalo para usarlo sin señal.</p>
       <form class="form vidrio form-portada" id="registro" novalidate>
@@ -146,12 +152,13 @@ function vistaPortada(params) {
           <label class="campo"><span>Apellido</span><input name="apellido" autocomplete="family-name" required maxlength="80"></label>
         </div>
         <label class="campo"><span>Mail</span><input name="email" type="email" inputmode="email" autocomplete="email" required maxlength="190"></label>
+        <label class="campo"><span>Elegí una contraseña (mínimo 8 caracteres)</span><input name="clave" type="password" autocomplete="new-password" required minlength="8" maxlength="200"></label>
         <label class="campo"><span>¿Qué zona te interesa más? (opcional)</span><select name="region_interes"><option value="">Todavía no sé</option>${opcionesRegion()}</select></label>
         <label class="check"><input type="checkbox" name="acepta_promos"><span>Quiero recibir novedades y promos de Terra Campers (alquiler de campers).</span></label>
         <input type="hidden" name="origen" value="${esc(origen)}">
         <p class="error" id="error" hidden></p>
         <button class="btn btn-cta ancho" type="submit">Quiero la guía gratis</button>
-        <p class="chico">Te mandamos un mail para confirmar. Sin contraseñas: entrás siempre con un link a tu mail.</p>
+        <p class="chico">Entrás en el momento, sin esperar ningún mail.</p>
       </form>
       ${bloqueInstalar()}
     </div>
@@ -165,11 +172,13 @@ function vistaPortada(params) {
     $err.hidden = true;
     if (!d.nombre.trim() || !d.apellido.trim()) return mostrarError($err, 'Completá tu nombre y apellido.');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email.trim())) return mostrarError($err, 'Revisá el mail: parece que le falta algo.');
+    if (d.clave.length < 8) return mostrarError($err, 'La contraseña tiene que tener al menos 8 caracteres.');
     const btn = form.querySelector('button[type=submit]');
-    btn.disabled = true; btn.textContent = 'Enviando…';
+    btn.disabled = true; btn.textContent = 'Creando tu cuenta…';
     try {
       await api('/auth/registro', { metodo: 'POST', cuerpo: { ...d, acepta_promos: !!d.acepta_promos } });
-      ir(`/revisa-tu-mail?email=${encodeURIComponent(d.email.trim())}`);
+      await cargarUsuario();
+      ir('/bienvenida');
     } catch (er) {
       mostrarError($err, er.message);
       btn.disabled = false; btn.textContent = 'Quiero la guía gratis';
@@ -185,30 +194,44 @@ function vistaIngresar(params) {
     <div class="contenido">
       <span class="eyebrow">Entrar</span>
       <h1>Hola de nuevo</h1>
-      <p class="sub">${vencido ? 'Ese link ya se usó o venció. Pedí uno nuevo, llega en un minuto.' : 'Escribí tu mail y te mandamos un link para entrar. No hace falta contraseña.'}</p>
+      <p class="sub">${vencido ? 'Ese link ya se usó o venció. Entrá con tu contraseña o pedí otro.' : 'Entrá con tu mail y tu contraseña.'}</p>
       <form class="form vidrio form-portada" id="ingresar" novalidate>
-        <label class="campo"><span>Mail</span><input name="email" type="email" inputmode="email" autocomplete="email" required></label>
+        <label class="campo"><span>Mail</span><input name="email" type="email" inputmode="email" autocomplete="username" required></label>
+        <label class="campo"><span>Contraseña</span><input name="clave" type="password" autocomplete="current-password" required></label>
         <p class="error" id="error" hidden></p>
-        <button class="btn btn-cta ancho" type="submit">Mandame el link</button>
+        <button class="btn btn-cta ancho" type="submit">Entrar</button>
+        <button class="btn btn-chico" type="button" id="olvide">Olvidé mi contraseña</button>
         <a class="chico" href="#/">¿Primera vez? Registrate gratis</a>
       </form>
     </div>
   </section>`;
   const form = $app.querySelector('#ingresar');
+  const $err = form.querySelector('#error');
+  const mail = () => new FormData(form).get('email').trim();
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const email = new FormData(form).get('email').trim();
-    const $err = form.querySelector('#error');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return mostrarError($err, 'Revisá el mail.');
-    const btn = form.querySelector('button');
-    btn.disabled = true; btn.textContent = 'Enviando…';
+    $err.hidden = true;
+    const clave = new FormData(form).get('clave');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail())) return mostrarError($err, 'Revisá el mail.');
+    if (!clave) return mostrarError($err, 'Escribí tu contraseña.');
+    const btn = form.querySelector('[type=submit]');
+    btn.disabled = true; btn.textContent = 'Entrando…';
     try {
-      await api('/auth/ingresar', { metodo: 'POST', cuerpo: { email } });
-      ir(`/revisa-tu-mail?email=${encodeURIComponent(email)}`);
+      await api('/auth/ingresar', { metodo: 'POST', cuerpo: { email: mail(), clave } });
+      await cargarUsuario();
+      ir('/explorar');
     } catch (er) {
       mostrarError($err, er.message);
-      btn.disabled = false; btn.textContent = 'Mandame el link';
+      btn.disabled = false; btn.textContent = 'Entrar';
     }
+  });
+  form.querySelector('#olvide').addEventListener('click', async () => {
+    try {
+      if (!(await api('/auth/opciones')).mail) return mostrarError($err, 'Escribinos por Instagram (@terracampers) y te ayudamos a recuperar la cuenta.');
+      if (!mail()) return mostrarError($err, 'Escribí tu mail y volvé a tocar.');
+      await api('/auth/recuperar', { metodo: 'POST', cuerpo: { email: mail() } });
+      ir(`/revisa-tu-mail?email=${encodeURIComponent(mail())}`);
+    } catch (er) { mostrarError($err, er.message); }
   });
 }
 
@@ -217,9 +240,9 @@ function vistaRevisaMail(params) {
   $app.innerHTML = `<section class="portada" style="background-image:url(/img/portada.webp)">
     <div class="arriba"><a href="#/"><img class="logo logo-grande" src="/marca/logo-blanco.png" alt="Terra Campers"></a></div>
     <div class="contenido">
-      <span class="eyebrow">Último paso</span>
+      <span class="eyebrow">Recuperar la cuenta</span>
       <h1>Revisá tu mail</h1>
-      <p class="sub">Te mandamos un link a <b>${esc(email)}</b>. Tocá <b>Confirmar mi mail</b> y entrás directo a la guía.</p>
+      <p class="sub">Te mandamos un link a <b>${esc(email)}</b>. Tocalo y entrás directo; ahí podés elegir una contraseña nueva.</p>
       <div class="panel vidrio">
         <p class="chico">¿No llega? Fijate en Spam o Promociones. El link dura 48 horas y sirve una sola vez.</p>
         <a class="btn btn-borde" href="#/ingresar">Mandar otro link</a>
@@ -233,7 +256,7 @@ function vistaBienvenida() {
   $app.innerHTML = `<section class="portada" style="background-image:url(/img/portada.webp)">
     <div class="arriba"><img class="logo logo-grande" src="/marca/logo-blanco.png" alt="Terra Campers"></div>
     <div class="contenido">
-      <span class="eyebrow">Mail confirmado</span>
+      <span class="eyebrow">Cuenta lista</span>
       <h1>¡Listo, ${esc(u?.nombre || 'viajero')}!</h1>
       <p class="sub">Ya tenés la guía completa. Elegí lugares, sumalos a tu viaje y descargalo para usarlo donde no hay señal.</p>
       ${bloqueInstalar()}
@@ -499,7 +522,7 @@ async function vistaViaje() {
 }
 
 // ---------- perfil ----------
-async function vistaPerfil() {
+async function vistaPerfil(params = new URLSearchParams()) {
   const u = estado.usuario;
   let viajes = [];
   try { viajes = (await api('/itinerarios')).itinerarios; } catch { /* sin señal */ }
@@ -517,9 +540,13 @@ async function vistaPerfil() {
         <span class="estado ${estado.viaje.id === it.id ? 'ok' : ''}">${estado.viaje.id === it.id ? 'Abierto' : 'Abrir'}</span></button>`).join('')}</div>`
       : '<p class="chico">Todavía no guardaste viajes. Se guardan solos cuando agregás lugares.</p>'}
     </div>
-    <a class="ruta-card" href="#/camper"><span class="ico">${ico.camper}</span><span><b>Alquilá una camper</b><br><span class="chico">Terra Campers: reservas online muy pronto.</span></span>${ico.flecha}</a>
-    ${u.rol === 'admin' ? `<a class="btn btn-borde" href="#/admin">Panel de administración</a>` : ''}
+    <a class="ruta-card" href="#/camper"><span class="ico">${ico.camper}</span><span><b>Alquilá una camper</b><br><span class="chico">Elegí tus fechas y firmá el contrato desde acá.</span></span>${ico.flecha}</a>
+    ${esAdmin() ? `<a class="btn btn-borde" href="#/admin">Panel de administración</a>` : ''}
     ${bloqueInstalar()}
+    <form class="panel vidrio" id="cambiar-clave"><span class="eyebrow">${params.get('clave') === 'nueva' ? 'Elegí una contraseña nueva' : 'Cambiar contraseña'}</span>
+      ${params.get('clave') === 'nueva' ? '' : '<label class="campo"><span>Contraseña actual</span><input name="actual" type="password" autocomplete="current-password"></label>'}
+      <label class="campo"><span>Contraseña nueva (mínimo 8 caracteres)</span><input name="nueva" type="password" autocomplete="new-password" minlength="8"></label>
+      <p class="error" id="error-clave" hidden></p><button class="btn">Guardar contraseña</button></form>
     <div class="panel vidrio">
       ${espacio ? `<p class="chico">${espacio}</p>` : ''}
       <button class="btn" data-accion="borrar-offline">Borrar lo descargado</button>
@@ -527,6 +554,14 @@ async function vistaPerfil() {
     </div>
   </div>`;
   activarInstalar();
+  $app.querySelector('#cambiar-clave').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api('/auth/clave', { metodo: 'PUT', cuerpo: Object.fromEntries(new FormData(e.target)) });
+      avisar('Contraseña guardada');
+      if (params.get('clave')) ir('/explorar'); else e.target.reset();
+    } catch (er) { mostrarError($app.querySelector('#error-clave'), er.message); }
+  });
   $app.querySelectorAll('[data-viaje]').forEach((b) => b.addEventListener('click', () => {
     const it = viajes.find((x) => String(x.id) === b.dataset.viaje);
     usarViaje(it);
@@ -549,16 +584,6 @@ async function vistaPerfil() {
   });
 }
 
-function vistaCamper() {
-  $app.innerHTML = `<div class="pantalla">
-    <header class="cabecera"><img class="logo" src="/marca/logo-blanco.png" alt="Terra Campers"></header>
-    <div class="titulo"><span class="eyebrow">Terra Campers</span><h1>Tu casa sobre ruedas</h1></div>
-    <div class="destacado">${foto('portada', 'Camper Terra Campers en la ruta', false, 'eager')}<div class="info"><span class="eyebrow">Muy pronto</span><h2>Reservá tu camper desde la app</h2></div></div>
-    <p class="bajada">Estamos preparando las reservas online: fechas disponibles, precios y retiro. Te avisamos por mail apenas estén listas${estado.usuario.promos ? '.' : ' si activás las novedades.'}</p>
-    <a class="btn btn-cta" href="#/explorar">Seguir explorando</a>
-  </div>`;
-}
-
 // ---------- administración ----------
 async function vistaAdmin(params) {
   if (estado.usuario.rol !== 'admin') return vistaNoEncontrada();
@@ -571,7 +596,7 @@ async function vistaAdmin(params) {
   } catch (e) { $app.innerHTML = `<div class="pantalla"><p class="error">${esc(e.message)}</p></div>`; return; }
   const fecha = (f) => (f ? new Date(f).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
   $app.innerHTML = `<div class="pantalla">
-    <div class="titulo"><span class="eyebrow">Administración</span><h1>Registrados</h1></div>
+    <div class="titulo"><span class="eyebrow">Administración</span><h1>Usuarios</h1></div>${alquileres.solapas('usuarios')}
     <div class="resumen resumen-5">
       <div><b>${r.total}</b><span>registrados</span></div><div><b>${r.confirmados}</b><span>confirmados</span></div>
       <div><b>${r.promos}</b><span>aceptan promos</span></div><div><b>${r.ultimos7}</b><span>nuevos (7 días)</span></div>
@@ -584,12 +609,12 @@ async function vistaAdmin(params) {
         <td>${x.acepta_promos ? 'Sí' : 'No'}</td><td>${esc(x.region_interes || '—')}</td><td>${esc(x.origen || '—')}</td>
         <td>${fecha(x.ultimo_login)}</td><td>${fecha(x.creado_en)}</td>
         <td><select data-rol="${x.id}" aria-label="Rol de ${esc(x.email)}">${['viajero', 'operador', 'admin'].map((rol) => `<option ${x.rol === rol ? 'selected' : ''}>${rol}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>
-    <div class="cabecera">${pagina > 1 ? `<a class="btn btn-chico" href="#/admin?q=${encodeURIComponent(q)}&pagina=${pagina - 1}">Anterior</a>` : '<span></span>'}
-      ${lista.usuarios.length === 50 ? `<a class="btn btn-chico" href="#/admin?q=${encodeURIComponent(q)}&pagina=${pagina + 1}">Siguiente</a>` : ''}</div>
+    <div class="cabecera">${pagina > 1 ? `<a class="btn btn-chico" href="#/admin/usuarios?q=${encodeURIComponent(q)}&pagina=${pagina - 1}">Anterior</a>` : '<span></span>'}
+      ${lista.usuarios.length === 50 ? `<a class="btn btn-chico" href="#/admin/usuarios?q=${encodeURIComponent(q)}&pagina=${pagina + 1}">Siguiente</a>` : ''}</div>
   </div>`;
   $app.querySelector('#buscar-admin').addEventListener('submit', (e) => {
     e.preventDefault();
-    ir(`/admin?q=${encodeURIComponent(new FormData(e.target).get('q'))}`);
+    ir(`/admin/usuarios?q=${encodeURIComponent(new FormData(e.target).get('q'))}`);
   });
   $app.querySelectorAll('[data-rol]').forEach((s) => s.addEventListener('change', async () => {
     try { await api(`/admin/usuarios/${s.dataset.rol}/rol`, { metodo: 'PUT', cuerpo: { rol: s.value } }); avisar('Rol actualizado'); } catch (e) { avisar(e.message); vistaAdmin(params); }
@@ -617,11 +642,13 @@ async function enrutar() {
   const [seccion = '', arg] = partes;
   const u = estado.usuario;
 
-  if (!u?.confirmado) {
+  // El link para firmar funciona sin cuenta.
+  if (seccion === 'firmar') { $nav.hidden = true; return alquileres.vistaFirmar(arg); }
+
+  if (!u) {
     pintarNav(null);
     if (seccion === 'ingresar') return vistaIngresar(params);
     if (seccion === 'revisa-tu-mail') return vistaRevisaMail(params);
-    if (seccion === 'bienvenida' && u) return vistaBienvenida();
     if (seccion && !PUBLICAS.has(seccion)) { history.replaceState(null, '', '#/'); }
     return vistaPortada(params);
   }
@@ -639,9 +666,9 @@ async function enrutar() {
     case 'lugar': return vistaLugar(arg);
     case 'ruta': return vistaRuta(params);
     case 'viaje': return vistaViaje();
-    case 'perfil': return vistaPerfil();
-    case 'camper': return vistaCamper();
-    case 'admin': return vistaAdmin(params);
+    case 'perfil': return vistaPerfil(params);
+    case 'camper': return alquileres.vistaCamper();
+    case 'admin': return arg === 'usuarios' ? vistaAdmin(params) : (await alquileres.vistaPanel(partes)) || vistaNoEncontrada();
     case 'ingresar': return ir('/explorar');
     default: return vistaNoEncontrada();
   }
@@ -656,7 +683,7 @@ window.addEventListener('hashchange', () => {
 async function iniciar() {
   await cargarUsuario();
   // Al confirmar el mail se recupera el viaje guardado en el servidor si en este teléfono no hay ninguno.
-  if (estado.usuario?.confirmado && !estado.viaje.lugares.length) {
+  if (estado.usuario && !estado.viaje.lugares.length) {
     try {
       const { itinerarios } = await api('/itinerarios');
       if (itinerarios[0]) usarViaje(itinerarios[0]);

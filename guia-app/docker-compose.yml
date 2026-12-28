@@ -14,6 +14,9 @@ services:
       DB_PORT: "3306"
       # La base solo es accesible dentro de la red interna de compose.
       DB_PUBLIC_KEY_RETRIEVAL: "true"
+    # Datos iniciales privados (privado/inicial.json). La carpeta no va a GitHub.
+    volumes:
+      - ./privado:/app/privado:ro
     ports:
       - "127.0.0.1:${PUERTO_APP:-3000}:3000"
     depends_on:

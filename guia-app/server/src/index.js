@@ -5,10 +5,13 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { migrar } from './db.js';
-import { cargarUsuario, requiereSesion } from './auth.js';
+import { cargarUsuario, requiereSesion, prepararAdmins } from './auth.js';
+import { cargarInicial } from './inicial.js';
+import { ErrorDatos } from './contrato-datos.js';
 import rutasAuth from './routes/auth.js';
 import rutasItinerarios from './routes/itinerarios.js';
 import rutasAdmin from './routes/admin.js';
+import { panel as rutasAlquiler, publicas as rutasFirma, pedidos as rutasPedidos } from './routes/alquileres.js';
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'public');
 const app = express();
@@ -24,6 +27,8 @@ app.use((req, res, next) => {
   });
   next();
 });
+// Las firmas viajan como imagen: solo esas rutas aceptan pedidos más grandes.
+app.use(['/api/firma', '/api/alquileres'], express.json({ limit: '1mb' }));
 app.use(express.json({ limit: '50kb' }));
 app.use(cookieParser());
 app.use(cargarUsuario);
@@ -32,6 +37,9 @@ app.get('/api/salud', (_req, res) => res.json({ ok: true }));
 app.use('/api/auth', rutasAuth);
 app.use('/api/itinerarios', rutasItinerarios);
 app.use('/api/admin', rutasAdmin);
+app.use('/api/alquileres', rutasAlquiler);
+app.use('/api/firma', rutasFirma);
+app.use('/api/pedidos', rutasPedidos);
 
 // El contenido de la guía solo para cuentas confirmadas: es lo que se da a cambio del mail.
 app.get('/data/guia.json', requiereSesion, (_req, res) => {
@@ -49,6 +57,8 @@ app.use('/api', (_req, res) => res.status(404).json({ error: 'No existe.' }));
 app.get('*', (_req, res) => res.sendFile(path.join(raiz, 'index.html')));
 
 app.use((err, _req, res, _next) => {
+  if (err instanceof ErrorDatos) return res.status(err.estado).json({ error: err.message });
+  if (err.type === 'entity.too.large') return res.status(413).json({ error: 'El archivo o la firma es demasiado grande.' });
   console.error(err);
   res.status(500).json({ error: 'Algo salió mal. Probá de nuevo en un rato.' });
 });
@@ -57,4 +67,6 @@ if (!fs.existsSync(path.join(raiz, 'data', 'guia.json'))) {
   console.warn('Falta public/data/guia.json: corré scripts/armar-datos.mjs (el Dockerfile lo hace solo).');
 }
 await migrar();
+await cargarInicial();
+await prepararAdmins();
 app.listen(config.port, () => console.log(`Guía de Ruta en ${config.baseUrl} (puerto ${config.port})`));

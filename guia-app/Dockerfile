@@ -21,6 +21,7 @@ WORKDIR /app/server
 COPY guia-app/server/package.json guia-app/server/package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 COPY guia-app/server/src src
+COPY guia-app/server/plantilla plantilla
 COPY --from=datos /src/guia-app/public /app/public
 USER node
 EXPOSE 3000

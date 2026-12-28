@@ -5,3 +5,5 @@ public/data/
 public/icons/
 public/marca/
 .env
+privado/
+*.privado.json

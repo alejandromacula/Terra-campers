@@ -24,8 +24,15 @@ export const config = {
     password: env.SMTP_PASSWORD || '',
     from: env.MAIL_FROM || 'Terra Campers <no-responder@localhost>',
   },
+  // Solo para recuperar el acceso: si está, los ADMIN_EMAILS pasan a tener esta contraseña en cada arranque.
+  adminClave: env.ADMIN_CLAVE || '',
+  // Datos iniciales privados (cuenta de administrador, locador, camioneta y póliza). Ver README.
+  archivoInicial: env.ARCHIVO_INICIAL || new URL('../../privado/inicial.json', import.meta.url).pathname,
   // Mails que al confirmar su cuenta quedan con rol admin (separados por coma).
   adminEmails: (env.ADMIN_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
   sesionDias: Number(env.SESION_DIAS || 60),
   linkHoras: Number(env.LINK_HORAS || 48),
 };
+
+// Sin usuario y contraseña de SMTP la app funciona igual: el registro no depende del mail.
+export const hayMail = !!(config.smtp.host && config.smtp.user && config.smtp.password);

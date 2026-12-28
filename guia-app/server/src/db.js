@@ -61,13 +61,66 @@ const ESQUEMA = [
     FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE CASCADE,
     INDEX (usuario_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  // ---- alquileres ----
+  // Datos del locador, la camioneta y valores habituales (una sola fila).
+  `CREATE TABLE IF NOT EXISTS configuracion (
+    id TINYINT UNSIGNED PRIMARY KEY,
+    datos JSON NOT NULL,
+    actualizado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+  `CREATE TABLE IF NOT EXISTS polizas (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    desde CHAR(10) NOT NULL,
+    hasta CHAR(10) NOT NULL,
+    datos JSON NOT NULL,
+    creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX (desde, hasta)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+  // Días en que la camioneta no se alquila (uso propio, service…). Los dos extremos incluidos.
+  `CREATE TABLE IF NOT EXISTS bloqueos (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    desde CHAR(10) NOT NULL,
+    hasta CHAR(10) NOT NULL,
+    motivo VARCHAR(120) NOT NULL DEFAULT ''
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+  // inquilino: lo que completa quien alquila. contrato: copia de todo al firmar (no cambia más).
+  `CREATE TABLE IF NOT EXISTS reservas (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    usuario_id INT UNSIGNED NULL,
+    estado ENUM('pedida','confirmada','firmada_inquilino','firmada','cancelada') NOT NULL DEFAULT 'confirmada',
+    retiro_fecha CHAR(10) NOT NULL,
+    devolucion_fecha CHAR(10) NOT NULL,
+    datos JSON NOT NULL,
+    inquilino JSON NOT NULL,
+    link_hash CHAR(64) NULL UNIQUE,
+    link_expira DATETIME NULL,
+    contrato JSON NULL,
+    firmas LONGTEXT NULL,
+    huella CHAR(64) NULL,
+    pdf LONGBLOB NULL,
+    creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    actualizado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL,
+    INDEX (retiro_fecha), INDEX (estado)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
+
+// Columnas que se agregaron después a tablas que ya existían.
+const COLUMNAS_NUEVAS = [['usuarios', 'clave_hash', 'VARCHAR(200) NULL']];
 
 export async function migrar() {
   // MySQL puede tardar en aceptar conexiones cuando el contenedor recién arranca.
   for (let intento = 1; ; intento++) {
     try {
       for (const sql of ESQUEMA) await pool.query(sql);
+      for (const [tabla, columna, tipo] of COLUMNAS_NUEVAS) {
+        const hay = await uno('SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?', [tabla, columna]);
+        if (!hay) await pool.query(`ALTER TABLE ${tabla} ADD COLUMN ${columna} ${tipo}`);
+      }
       return;
     } catch (e) {
       if (intento >= 30) throw e;
@@ -81,3 +134,6 @@ export async function uno(sql, params) {
   const [filas] = await pool.query(sql, params);
   return filas[0] || null;
 }
+
+// Las columnas JSON llegan como objeto en MySQL y como texto en MariaDB.
+export const json = (v) => (typeof v === 'string' ? JSON.parse(v) : v);

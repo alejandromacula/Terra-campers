@@ -7,6 +7,7 @@ export const ico = {
   viaje: svg('<path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/>'),
   camper: svg('<rect x="2" y="7" width="15" height="9" rx="1.5"/><path d="M17 10h3l2 3v3h-5"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="18" cy="17.5" r="1.8"/>'),
   perfil: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
+  admin: svg('<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'),
   volver: svg('<path d="M15 5l-7 7 7 7"/>', 'width="20" height="20"'),
   compartir: svg('<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6h14v-6"/>', 'width="19" height="19"'),
   bajar: svg('<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>', 'width="19" height="19"'),

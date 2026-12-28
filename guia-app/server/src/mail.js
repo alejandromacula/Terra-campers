@@ -1,7 +1,7 @@
 import nodemailer from 'nodemailer';
-import { config } from './config.js';
+import { config, hayMail } from './config.js';
 
-const transporte = config.smtp.host
+const transporte = hayMail
   ? nodemailer.createTransport({
       host: config.smtp.host,
       port: config.smtp.port,
@@ -23,10 +23,10 @@ function plantilla({ titulo, texto, boton, link, pie }) {
 </table></td></tr></table></body></html>`;
 }
 
-async function enviar(para, asunto, html, textoPlano) {
+export async function enviar(para, asunto, html, textoPlano) {
   if (!transporte) {
-    // Sin SMTP configurado (desarrollo): el link queda en el log del contenedor.
-    console.log(`\n[mail sin SMTP] Para: ${para}\nAsunto: ${asunto}\n${textoPlano}\n`);
+    // Los links abren la cuenta: solo se muestran en el log fuera de producción.
+    if (!config.produccion) console.log(`\n[mail sin SMTP] Para: ${para}\nAsunto: ${asunto}\n${textoPlano}\n`);
     return;
   }
   await transporte.sendMail({ from: config.smtp.from, to: para, subject: asunto, html, text: textoPlano });
@@ -35,19 +35,19 @@ async function enviar(para, asunto, html, textoPlano) {
 export function mailConfirmar(usuario, link) {
   const html = plantilla({
     titulo: `Hola, ${usuario.nombre}`,
-    texto: 'Confirmá tu mail para entrar gratis a la Guía de Ruta: 154 lugares para recorrer Argentina en camper, rutas armadas y dónde dormir.',
+    texto: 'Tu cuenta ya está lista. Confirmá tu mail para poder recuperarla si te olvidás la contraseña.',
     boton: 'Confirmar mi mail',
     link,
     pie: `El link vence en ${config.linkHoras} horas. Si no te registraste, ignorá este mail.`,
   });
   return enviar(usuario.email, 'Confirmá tu mail · Guía de Ruta', html,
-    `Hola, ${usuario.nombre}. Confirmá tu mail para entrar a la Guía de Ruta: ${link}`);
+    `Hola, ${usuario.nombre}. Confirmá tu mail: ${link}`);
 }
 
 export function mailIngresar(usuario, link) {
   const html = plantilla({
     titulo: 'Tu link para entrar',
-    texto: 'Tocá el botón para entrar a la Guía de Ruta. No hace falta contraseña.',
+    texto: 'Tocá el botón para entrar a la Guía de Ruta. Después podés elegir una contraseña nueva en Perfil.',
     boton: 'Entrar a la guía',
     link,
     pie: `El link sirve una sola vez y vence en ${config.linkHoras} horas. Si no lo pediste, ignorá este mail.`,

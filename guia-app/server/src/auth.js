@@ -1,11 +1,12 @@
 import crypto from 'node:crypto';
 import { pool, uno } from './db.js';
 import { config } from './config.js';
+import { cifrarClave, claveValida } from './clave.js';
 
 export const COOKIE = 'tc_sesion';
 
-const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
-const aleatorio = () => crypto.randomBytes(32).toString('base64url');
+export const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
+export const aleatorio = () => crypto.randomBytes(32).toString('base64url');
 
 // Link de un solo uso para confirmar la cuenta o ingresar. En la base solo se guarda el hash.
 export async function crearLink(usuarioId, tipo) {
@@ -45,6 +46,17 @@ export async function iniciarSesion(res, usuarioId, userAgent) {
   });
 }
 
+// Los mails de ADMIN_EMAILS entran con ADMIN_CLAVE. Se crean o actualizan al arrancar.
+export async function prepararAdmins() {
+  if (!config.adminClave) return;
+  if (!claveValida(config.adminClave)) { console.warn('ADMIN_CLAVE tiene que tener al menos 8 caracteres: no se usa.'); return; }
+  const hash = await cifrarClave(config.adminClave);
+  for (const email of config.adminEmails) {
+    await pool.query(`INSERT INTO usuarios (email, nombre, rol, email_confirmado, confirmado_en, clave_hash) VALUES (?, 'Administrador', 'admin', 1, UTC_TIMESTAMP(), ?)
+      ON DUPLICATE KEY UPDATE rol = 'admin', email_confirmado = 1, clave_hash = VALUES(clave_hash)`, [email, hash]);
+  }
+}
+
 export async function cerrarSesion(req, res) {
   const id = req.cookies?.[COOKIE];
   if (id) await pool.query('DELETE FROM sesiones WHERE id_hash = ?', [sha256(id)]);
@@ -67,7 +79,6 @@ export async function cargarUsuario(req, _res, next) {
 
 export function requiereSesion(req, res, next) {
   if (!req.usuario) return res.status(401).json({ error: 'Necesitás entrar con tu mail.' });
-  if (!req.usuario.email_confirmado) return res.status(403).json({ error: 'Confirmá tu mail para entrar.' });
   next();
 }
 

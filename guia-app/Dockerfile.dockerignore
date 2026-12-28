@@ -11,6 +11,7 @@ guia-app/public/marca
 !guia-app/server/package.json
 !guia-app/server/package-lock.json
 !guia-app/server/src/**
+!guia-app/server/plantilla/**
 !guia-camper-argentina/diseno/paginas.json
 !guia-camper-argentina/diseno/creditos.json
 !guia-camper-argentina/diseno/datos/**
