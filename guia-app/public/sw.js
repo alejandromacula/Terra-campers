@@ -1,6 +1,6 @@
 // Service worker: la app abre sin señal y muestra lo que se descargó.
 const VERSION = 'tc-app-v5';
-const APP = ['/', '/index.html', '/css/app.css', '/js/app.js', '/js/api.js', '/js/estado.js', '/js/offline.js', '/js/iconos.js', '/js/alquileres.js', '/js/calendario.js', '/js/viaje.js', '/js/mapa.js', '/js/guias.js', '/js/lugar.js', '/js/cuenta.js', '/js/recorrido.js',
+const APP = ['/', '/index.html', '/css/app.css', '/js/app.js', '/js/api.js', '/js/estado.js', '/js/offline.js', '/js/iconos.js', '/js/alquileres.js', '/js/calendario.js', '/js/viaje.js', '/js/mapa.js', '/js/guias.js', '/js/lugar.js', '/js/cuenta.js', '/js/recorrido.js', '/js/medir.js', '/js/estadisticas.js',
   '/mapa/argentina.json', '/mapa/lugares.json', '/mapa/ciudades.json', '/mapa/detalle.json', '/mapa/red.json', '/extra/lugares.json', '/extra/senderos.json', '/extra/planos.json', '/vendor/leaflet/leaflet.js', '/vendor/leaflet/leaflet.css',
   '/manifest.webmanifest', '/marca/logo-verde.png', '/icons/icon-192.png', '/img/portada.webp'];
 const RECIENTES = 'tc-recientes'; // fotos vistas hace poco (con tope)

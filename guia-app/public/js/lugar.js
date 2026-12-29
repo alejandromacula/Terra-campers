@@ -4,6 +4,7 @@ import { ico, icoDato } from './iconos.js';
 import * as offline from './offline.js';
 import { cargarRed, cercanos, corto, km, leerLinea, lugarA, mapaChico } from './mapa.js';
 import { conCuenta } from './cuenta.js';
+import { medir } from './medir.js';
 
 let $app, esc, avisar, ir, foto, compartir, acciones, corazon, textoAlternar;
 export function preparar(x) { ({ $app, esc, avisar, ir, foto, compartir, acciones, corazon, textoAlternar } = x); }
@@ -82,7 +83,7 @@ export async function vistaLugar(codigo) {
   $app.innerHTML = `<div class="pantalla ficha-lugar">
     <header class="ficha-hero">${foto(L.fotos[0], '', false, 'eager')}
       <div class="ficha-titulo"><span class="zona">${esc(R?.nombre || '')}</span><h1>${esc(L.titulo)}</h1><span class="ubic">${esc(L.ubicacion.replaceAll(' · ', ', '))}</span></div></header>
-    <p class="bajada">${esc(L.bajada)}</p>
+    <p class="bajada">${esc(claro(L.bajada))}</p>
     <div class="acciones-ficha">
       <button class="btn btn-grande ${dentro ? 'btn-ok' : 'btn-suma'}" data-alternar="${codigo}" aria-pressed="${dentro}">${textoAlternar(dentro, true)}</button>
       <button class="btn" data-accion="guardar">${ico.bajar} <span id="txt-guardar">Ver sin señal</span></button>
@@ -91,13 +92,13 @@ export async function vistaLugar(codigo) {
     <section class="historia" id="historia"><h2>${esc(primera)}</h2><p>${parrafo(historia || L.bloques[0][1])}</p></section>
     ${datos.length ? carrusel('Datos del lugar', datos.map(([t, x]) => `<article class="tarj tarj-dato">${iconoDe(t)}<h3>${esc(t)}</h3><p>${parrafo(x)}</p></article>`)) : ''}
     ${conocer ? seccion('Cómo es', `<p class="texto">${parrafo(conocer)}</p>`) : ''}
-    <figure class="galeria-grande">${foto(L.destacada.img, L.destacada.titulo, false)}<figcaption><b>${esc(L.destacada.titulo)}.</b> ${esc(L.destacada.sub || '')}</figcaption></figure>
+    <figure class="galeria-grande">${foto(L.destacada.img, L.destacada.titulo, false)}<figcaption><b>${esc(L.destacada.titulo)}.</b> ${esc(claro(L.destacada.sub))}</figcaption></figure>
     ${hacer.length ? seccion('Qué hacer', `${planos[codigo] ? '<div class="mapa mapa-chico" data-mapa id="plano"></div>' : ''}${carrusel('Qué hacer', hacer.map((h, i) => `<article class="tarj"><span class="n">${i + 1}</span><h3>${esc(h.t)}</h3><p>${parrafo(h.x)}</p></article>`))}`) : ''}
     ${S.length ? seccion(S.length > 1 ? 'Senderos' : 'Sendero', carrusel('Senderos', S.map((s, i) => `<article class="tarj tarj-sendero">${s.linea ? `<div class="mapa mapa-chico" data-mapa data-sendero="${i}"></div>` : `<span class="tarj-ico">${ico.bota}</span>`}
       <h3>${esc(s.nombre)}</h3><p>${esc(s.texto)}</p>${s.subida ? `<p class="subida">${ico.montana}<span>${esc(s.subida)}</span></p>` : ''}
       ${s.datos.length ? `<dl class="cifras">${s.datos.map(([v, k]) => `<div><dd>${esc(v)}</dd><dt>${esc(k)}</dt></div>`).join('')}</dl>` : ''}</article>`))) : ''}
     ${consejos.length ? seccion('Consejos', carrusel('Consejos', consejos.map(([i, t, x]) => `<article class="tarj ${i === 'camara' ? 'tarj-verde' : ''}">${ico[i]}<h3>${t}</h3><p>${parrafo(x)}</p></article>`))) : ''}
-    ${vida.length ? `<section class="caja-vida"><h2>${E.Fauna?.items?.length || !/flora/i.test(L.fila.titulo) ? 'Flora y fauna' : esc(L.fila.titulo)}</h2>${vida.slice(0, 5).map((v) => `<div><span>${/árbol|bosque|flor|arbust|pino|lenga|ñire|aliso|cact|pasto|helecho|palm|quebracho/i.test(`${v.t} ${v.x}`) && !/ciervo|zorro|cóndor|ave|pato|carpintero/i.test(v.t) ? ico.arbol : ico.pata}</span><p><b>${esc(v.t)}</b>${esc(v.x)}</p></div>`).join('')}</section>` : ''}
+    ${vida.length ? `<section class="caja-vida"><h2>${E.Fauna?.items?.length || !/flora/i.test(L.fila.titulo) ? 'Flora y fauna' : esc(L.fila.titulo)}</h2>${vida.slice(0, 5).map((v) => `<div><span>${/árbol|bosque|flor|arbust|pino|lenga|ñire|aliso|cact|pasto|helecho|palm|quebracho/i.test(`${v.t} ${v.x}`) && !/ciervo|zorro|cóndor|ave|pato|carpintero/i.test(v.t) ? ico.arbol : ico.pata}</span><p><b>${esc(v.t)}</b>${esc(claro(v.x))}</p></div>`).join('')}</section>` : ''}
     <section class="casa-rodante" id="casa-rodante"><h2>${ico.camper} Si vas en casa rodante</h2>
       <div class="iconos">${camper.map(([t, est, x]) => `<div class="icono ${est}">${icoDato(t, est)}<span>${esc(claro(x))}</span></div>`).join('')}</div>
       <p>${parrafo(cierre('En la camper'))}</p><p class="chico">Si vas en auto, lo de dormir en el vehículo no te hace falta. El camino y la nafta sí.</p></section>
@@ -113,13 +114,13 @@ export async function vistaLugar(codigo) {
 
   const $a = acciones(`<button class="btn-redondo" data-accion="volver" aria-label="Volver">${ico.volver}</button><button class="btn-redondo" data-accion="compartir" aria-label="Compartir">${ico.compartir}</button>${corazon(codigo)}`);
   $a.querySelector('[data-accion=volver]').addEventListener('click', () => (history.length > 1 ? history.back() : ir('/explorar')));
-  $a.querySelector('[data-accion=compartir]').addEventListener('click', () => compartir(L.titulo, `${L.titulo}, ${L.ubicacion.replaceAll(' · ', ', ')}`, `${location.origin}/#/lugar/${codigo}`));
+  $a.querySelector('[data-accion=compartir]').addEventListener('click', () => { medir('compartir', codigo); compartir(L.titulo, `${L.titulo}, ${L.ubicacion.replaceAll(' · ', ', ')}`, `${location.origin}/#/lugar/${codigo}?origen=compartido`); });
   $('[data-accion=fui]').addEventListener('click', (e) => {
     const b = e.currentTarget;
     conCuenta('Registrate para marcar los lugares a los que fuiste', () => {
       const si = marcar(codigo, 'visitado');
       b.setAttribute('aria-pressed', si); b.classList.toggle('btn-ok', si); b.querySelector('span').textContent = si ? 'Ya fui' : 'Marcar que fui';
-      if (si) avisar('Sumado a tu mapa. Lo ves en Perfil');
+      if (si) { avisar('Sumado a tu mapa. Lo ves en Perfil'); medir('fui', codigo); }
     });
   });
   const $txt = $('#txt-guardar');
@@ -127,10 +128,13 @@ export async function vistaLugar(codigo) {
     try {
       const r = await offline.descargar([L], (p) => { $txt.textContent = `Guardando ${Math.round(p * 100)}%`; });
       $txt.textContent = r.fallidas ? 'Faltaron fotos' : 'Guardado';
+      medir('sin_senal', codigo);
       avisar(r.fallidas ? 'Faltaron algunas fotos. Probá de nuevo con mejor señal' : 'Listo, este lugar se ve sin señal');
     } catch (e) { $txt.textContent = 'Ver sin señal'; avisar(e.message); }
   }));
   offline.guardado(L).then((g) => { if (g && $txt.isConnected) $txt.textContent = 'Guardado'; });
+
+  $('a[href*="google.com/maps"]').addEventListener('click', () => medir('mapa_externo', codigo));
 
   // ---- mapas
   if (planos[codigo]) {

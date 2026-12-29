@@ -1,15 +1,14 @@
-# Guía de Ruta · Terra Campers (PWA)
+# Terra Campers (web instalable)
 
-Web responsive que se instala en el teléfono como app ("Agregar a inicio"). La guía es gratis a cambio del mail.
+Web que se instala en el teléfono como app ("Agregar a inicio"). Se usa sin cuenta; para guardar algo pide registrarse.
 
-- **Registro con mail y contraseña:** se entra en el momento. No depende de ningún servicio de mail; si se configura uno, suma confirmación y "Olvidé mi contraseña".
-- **Se guarda de cada usuario:** mail, nombre, apellido, si confirmó el mail (y cuándo), si acepta promos, zona de interés, de dónde vino (`?origen=instagram`), último ingreso, fecha de alta y rol (`viajero`, `operador`, `admin`).
-- **Guía:** explorar por región, buscador, filtro "se puede dormir" y ficha completa de los 154 lugares.
-- **Armá tu ruta:** elegís desde y hasta dónde y sugiere las paradas del medio. Un botón agrega cada lugar al viaje.
-- **Mi viaje:** ordenar, quitar, compartir y **Descargar para usar sin señal**, que guarda solo las fotos y textos de ese itinerario, no toda la región. Se sincroniza con la cuenta.
-- **Reservas:** calendario con fechas libres, precio y todos los datos para el contrato (cliente y conductores). El pedido queda por confirmar.
-- **Contrato:** PDF para imprimir y firmar en papel. Antes de generarlo se elige qué datos salen completos; el resto, el acta y las firmas se completan a mano.
-- **Administración** (rol `admin`): inicio con pendientes, reservas y contratos, disponibilidad (abrir, cerrar y bloquear fechas), seguro, datos y precios, y usuarios con exportación a CSV. El rol `operador` ve reservas y disponibilidad.
+- **Explorar** (`#/explorar`): 154 lugares por zona, buscador, mapa y un lugar al azar.
+- **Ficha de cada lugar** (`#/lugar/AUS-06`): historia, qué hacer, senderos y consejos en carruseles, apartado para casa rodante, mapas y lugares cercanos con kilómetros por ruta.
+- **Mi viaje** (`#/viaje`): se marca la salida en el mapa y se suman lugares cercanos. Funciona sin cuenta; para guardarlo o verlo sin señal hay que registrarse.
+- **Landings de guías** (`#/guia/siete-lagos?origen=reel1`): piden el mail y entregan el PDF. Una por guía.
+- **Reservar** (`#/reservar`): se piden las fechas con nombre, WhatsApp y mail, sin cuenta. Los datos del contrato se completan después, con un link personal.
+- **Recorrido guiado** la primera vez que se abre. Se repite desde Perfil.
+- **Administración** (`#/admin`): reservas y contratos en PDF (solo se bajan desde acá), disponibilidad, seguro, datos y precios, estadísticas, usuarios y mail.
 
 ## Estructura
 
@@ -84,6 +83,20 @@ La base vive en el volumen `mysql` y no se borra al actualizar.
 ```bash
 docker compose exec db sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" guia' > backup-$(date +%F).sql
 ```
+
+### Guías en PDF
+
+Los PDF van en `guia-app/guias/<id>.pdf`. Si falta uno, su landing muestra "Ver los lugares" en vez del formulario. Se arman con `node guia-camper-argentina/diseno/armar-guias.cjs [id ...]` (necesita Playwright y `npm install` en `guia-app/`). El texto de presentación está en ese archivo. Los `id` se repiten en `public/js/guias.js` y `server/src/routes/guias.js`.
+
+### Estadísticas
+
+La medición es propia (`public/js/medir.js`): pantallas, tiempo a la vista, hasta dónde se baja y acciones. Usa un número al azar por teléfono, no guarda la IP, no cuenta a administradores y borra lo que tiene más de 24 meses. Para distinguir publicaciones, sumá `?origen=nombre` a cada link.
+
+### Mapas y textos de la app
+
+- `public/mapa/`: contorno, lagos, ríos y rutas (Instituto Geográfico Nacional, Natural Earth y GeoNames). `red.json` es la red para calcular recorridos sin conexión.
+- `public/extra/lugares.json`: textos largos que no están en el PDF. Se arma con `python3 scripts/armar-extra.py` desde `guia-camper-argentina/texto`; lo marcado [VERIFICAR] queda afuera.
+- `public/extra/senderos.json` y `planos.json`: senderos y paradas de los pueblos. Se editan a mano.
 
 ## Desarrollo local
 

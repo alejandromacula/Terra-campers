@@ -47,7 +47,7 @@ function enviar() {
 function cerrarPantalla() {
   if (!pantalla) return;
   if (pantalla.desde) pantalla.ms += Date.now() - pantalla.desde;
-  if (pantalla.ms >= 300) medir('pantalla', pantalla.detalle, { segundos: Math.min(3600, Math.round(pantalla.ms / 1000)), scroll: pantalla.scroll });
+  if (pantalla.ms >= (pantalla.sigue ? 1000 : 300)) medir(pantalla.sigue ? 'sigue' : 'pantalla', pantalla.detalle, { segundos: Math.min(3600, Math.round(pantalla.ms / 1000)), scroll: pantalla.scroll });
   pantalla = null;
 }
 export function verPantalla(nombre, detalle = '') {

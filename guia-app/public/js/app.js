@@ -11,6 +11,8 @@ import * as lugar from './lugar.js';
 import { crearMapa, cerrarChicos, mapaChico } from './mapa.js';
 import { vistaGuia } from './guias.js';
 import * as cuenta from './cuenta.js';
+import { medir, verPantalla } from './medir.js';
+import { vistaEstadisticas } from './estadisticas.js';
 import { quizasRecorrido, recorrido } from './recorrido.js';
 
 const $app = document.getElementById('app');
@@ -78,7 +80,7 @@ function tarjeta(L) {
     <a class="foto" href="#/lugar/${L.codigo}">${foto(L.fotos[0], L.titulo)}</a>
     <div class="cuerpo">
       <div class="linea"><a href="#/lugar/${L.codigo}" class="enlace-titulo"><h3>${esc(L.titulo)}</h3></a></div>
-      <span class="ubic">${esc(L.ubicacion)}</span>
+      <span class="ubic">${esc(L.ubicacion.replaceAll(' · ', ', '))}</span>
       <div class="pie">${estadoPernocte(L)}
         <button class="btn btn-chico ${dentro ? 'btn-ok' : ''}" data-alternar="${L.codigo}" aria-pressed="${dentro}">${textoAlternar(dentro)}</button>
       </div>
@@ -105,6 +107,7 @@ $app.addEventListener('click', (e) => {
     if (x.classList.contains('btn-grande')) x.classList.toggle('btn-suma', !dentro);
     x.innerHTML = textoAlternar(dentro, x.classList.contains('btn-grande'));
   });
+  if (dentro) medir('sumar', codigo);
   avisar(dentro ? `Sumaste ${estado.porCodigo[codigo].titulo} a tu viaje` : 'Lo sacamos de tu viaje');
   pintarNav(leerRuta().partes[0]);
 });
@@ -117,6 +120,7 @@ document.addEventListener('click', (e) => {
   cuenta.conCuenta('Registrate para guardar este lugar', () => {
     const si = marcar(codigo, 'guardado');
     document.querySelectorAll(`[data-corazon="${codigo}"]`).forEach((x) => x.setAttribute('aria-pressed', si));
+    if (si) medir('guardar', codigo);
     avisar(si ? 'Guardado. Lo encontrás en Perfil' : 'Lo sacamos de guardados');
   });
 });
@@ -250,7 +254,9 @@ function vistaExplorar(params) {
     mapa.encuadrar(filtros.zona || filtros.texto || filtros.guardados ? ahora.map((L) => L.coord).filter(Boolean) : []);
   };
   pintar();
-  $('#azar').addEventListener('click', () => { const l = filtrar(); const x = (l.length ? l : g.lugares); ir(`/lugar/${x[Math.floor(Math.random() * x.length)].codigo}`); });
+  let anota = 0;
+  $('#buscar').addEventListener('input', () => { clearTimeout(anota); anota = setTimeout(() => { const t = filtros.texto.trim(); if (t.length > 2) medir(filtrar().length ? 'buscar' : 'sin_resultado', t); }, 1600); });
+  $('#azar').addEventListener('click', () => { medir('azar'); const l = filtrar(); const x = (l.length ? l : g.lugares); ir(`/lugar/${x[Math.floor(Math.random() * x.length)].codigo}`); });
   $('#buscar').addEventListener('input', (e) => { filtros.texto = e.target.value; pintar(); });
   $('#ver-mapa').addEventListener('click', (e) => { filtros.mapa = !filtros.mapa; e.currentTarget.setAttribute('aria-pressed', filtros.mapa); pintar(); });
   $app.querySelectorAll('[data-zona]').forEach((b) => b.addEventListener('click', () => {
@@ -469,6 +475,8 @@ async function enrutar() {
   viaje.cerrar(); cerrarChicos();
   mapaLugares?.quitar(); mapaLugares = null;
 
+  if (seccion !== 'admin') verPantalla(seccion === 'mis-datos' ? 'datos' : seccion, ['lugar', 'guia'].includes(seccion) ? arg : '');
+
   // El link para completar los datos de la reserva va sin menú.
   if (seccion === 'mis-datos') { $nav.hidden = true; return alquileres.vistaMisDatos(arg); }
   if (seccion === 'guia') { $nav.hidden = true; return vistaGuia(arg, params, { $app, esc, foto, ico, plural, esInstagram }); }
@@ -477,6 +485,7 @@ async function enrutar() {
   if (seccion === 'perfil') return vistaCuenta(params);
   if (seccion === 'admin') {
     if (!esAdmin()) return estado.usuario ? vistaNoEncontrada() : vistaCuenta(params);
+    if (arg === 'estadisticas') return estado.usuario.rol === 'admin' ? vistaEstadisticas({ $app, esc, solapas: alquileres.solapas, avisar }, params) : vistaNoEncontrada();
     return arg === 'usuarios' ? vistaAdmin(params) : (await alquileres.vistaPanel(partes)) || vistaNoEncontrada();
   }
   try { await cargarGuia(); } catch { return vistaSinConexion(); }
@@ -487,6 +496,8 @@ async function enrutar() {
     default: return vistaNoEncontrada();
   }
 }
+
+document.addEventListener('click', (e) => { if (e.target.closest('a[href*="instagram.com"]')) medir('instagram', leerRuta().partes[1] || ''); });
 
 let ultimaSeccion = null;
 window.addEventListener('hashchange', () => {

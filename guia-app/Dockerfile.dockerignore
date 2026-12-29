@@ -17,3 +17,4 @@ guia-app/public/marca
 !guia-camper-argentina/diseno/datos/**
 !guia-camper-argentina/diseno/marca/**
 !guia-camper-argentina/diseno/img/**
+!guia-app/guias/**

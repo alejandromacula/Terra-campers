@@ -1,6 +1,7 @@
 // Hoja para registrarse o entrar. Se abre al querer guardar algo sin cuenta y, al terminar, hace lo que se había pedido.
 import { api } from './api.js';
 import { estado } from './estado.js';
+import { medir } from './medir.js';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 let alEntrar = async () => {};
@@ -33,6 +34,7 @@ export async function enviarCuenta(form, crear) {
   btn.disabled = true;
   try {
     await api(crear ? '/auth/registro' : '/auth/ingresar', { metodo: 'POST', cuerpo: d });
+    if (crear) medir('registro');
     await alEntrar();
     return true;
   } catch (e) { btn.disabled = false; return falla(e.message); }

@@ -1,4 +1,6 @@
 // Recorrido guiado: la primera vez que se abre la app muestra, sobre las pantallas de verdad, para qué sirve cada parte.
+import { medir } from './medir.js';
+
 const CLAVE = 'tc-recorrido';
 const PASOS = [
   { ruta: '/explorar', en: '.categorias', titulo: 'Elegí a dónde querés ir', texto: 'Tocá una zona o buscá por nombre. Cada tarjeta es un lugar, con su historia y qué hacer.' },
@@ -54,6 +56,7 @@ export async function recorrido(ir) {
   }
   async function mostrar(n) {
     i = n; const p = PASOS[n];
+    medir('recorrido', `paso ${n + 1}`);
     $g.classList.add('cambia');
     if (location.hash.split('?')[0] !== `#${p.ruta}`) ir(p.ruta);
     $en = await buscar(p.en);
@@ -67,8 +70,8 @@ export async function recorrido(ir) {
     $g.innerHTML = `<div class="puntos" aria-hidden="true">${PASOS.map((_, k) => `<i class="${k === n ? 'si' : ''}"></i>`).join('')}</div>
       <h2 id="rec-t">${p.titulo}</h2><p id="rec-x">${p.texto}</p>
       <div class="globo-pie"><button class="btn btn-plano" data-salir>${ult ? 'Ver Reservar' : 'Saltar'}</button><button class="btn btn-cta" data-sigue>${ult ? 'Empezar' : 'Siguiente'}</button></div>`;
-    $g.querySelector('[data-salir]').addEventListener('click', () => terminar(ult ? '/reservar' : ''));
-    $g.querySelector('[data-sigue]').addEventListener('click', () => (ult ? terminar('/explorar') : mostrar(n + 1)));
+    $g.querySelector('[data-salir]').addEventListener('click', () => { medir('recorrido', ult ? 'termino' : `salio en ${n + 1}`); terminar(ult ? '/reservar' : ''); });
+    $g.querySelector('[data-sigue]').addEventListener('click', () => (ult ? (medir('recorrido', 'termino'), terminar('/explorar')) : mostrar(n + 1)));
     ubicar();
     $g.classList.remove('cambia');
     $g.querySelector('[data-sigue]').focus({ preventScroll: true });

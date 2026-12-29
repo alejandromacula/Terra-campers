@@ -4,6 +4,7 @@ import { alternarEnViaje, moverEnViaje, renombrarViaje, salirDesde, sincronizarV
 import * as offline from './offline.js';
 import { cargarRed, cercanos, crearMapa, distancia, km, lugarA, ruta } from './mapa.js';
 import { conCuenta } from './cuenta.js';
+import { medir } from './medir.js';
 
 let $app, esc, avisar, estado, foto, plural, compartir, acciones, pintarNav;
 export function preparar(x) { ({ $app, esc, avisar, estado, foto, plural, compartir, acciones, pintarNav } = x); }
@@ -71,8 +72,8 @@ export async function vistaViaje() {
     $('#nombre').addEventListener('change', (e) => { renombrarViaje(e.target.value); e.target.value = estado.viaje.nombre; });
     $('#cambiar-salida').addEventListener('click', () => { abriendoSalida = true; elegido = ''; pintar(true); window.scrollTo(0, 0); });
     const $a = acciones(v.lugares.length ? `<button class="btn btn-icono" aria-label="Compartir el viaje">${ico.compartir}</button>` : '');
-    $a.querySelector('button')?.addEventListener('click', () => compartir(v.nombre,
-      `${v.nombre}\n${v.inicio ? `Salida: ${v.inicio.nombre}\n` : ''}${lugaresDe(v).map((L, i) => `${i + 1}. ${L.titulo} (${L.ubicacion})`).join('\n')}`, `${location.origin}/`));
+    $a.querySelector('button')?.addEventListener('click', () => { medir('compartir', 'viaje'); compartir(v.nombre,
+      `${v.nombre}\n${v.inicio ? `Salida: ${v.inicio.nombre}\n` : ''}${lugaresDe(v).map((L, i) => `${i + 1}. ${L.titulo} (${L.ubicacion})`).join('\n')}`, `${location.origin}/?origen=compartido`); });
   };
 
   const marcarSalida = (i) => {
@@ -170,6 +171,7 @@ export async function vistaViaje() {
     const L = estado.porCodigo[s.dataset.sumar];
     const dentro = alternarEnViaje(L.codigo);
     elegido = '';
+    if (dentro) medir('sumar', L.codigo);
     avisar(dentro ? `Sumaste ${L.titulo}` : `Sacaste ${L.titulo}`);
     pintarNav('viaje');
     pintar(true);

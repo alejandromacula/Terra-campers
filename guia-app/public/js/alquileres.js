@@ -1,6 +1,7 @@
 // Alquileres: reservar, completar los datos y panel de administración.
 import { api } from './api.js';
 import { ico } from './iconos.js';
+import { medir } from './medir.js';
 import { calendario, sumar, fechaAr } from './calendario.js';
 
 let $app, esc, avisar, ir, estado;
@@ -132,6 +133,7 @@ export async function vistaReservar() {
     const x = datosDe(form);
     trabajar(form.querySelector('[type=submit]'), async () => {
       const r = await api('/pedidos', { metodo: 'POST', cuerpo: { desde, hasta, ...x } });
+      medir('reserva', r.numero);
       guardarPedidos([...leerPedidos(), { numero: r.numero, token: r.token, desde, hasta }]);
       $app.innerHTML = `<div class="pantalla angosta"><div class="titulo"><h1>Recibimos tu pedido</h1>
         <p class="bajada">Del ${fechaAr(desde)} al ${fechaAr(hasta)}. Te escribimos por WhatsApp o mail para confirmarlo. Tu número es ${esc(r.numero)}.</p></div>
@@ -162,8 +164,8 @@ export async function vistaMisDatos(token) {
 }
 
 // ---------- panel ----------
-const SOLAPAS = [['', 'Inicio'], ['reservas', 'Reservas'], ['fechas', 'Disponibilidad'], ['seguro', 'Seguro'], ['datos', 'Datos y precios'], ['usuarios', 'Usuarios'], ['mail', 'Mail']];
-export const solapas = (actual) => `<nav class="fila-scroll solapas" aria-label="Administración">${SOLAPAS.filter(([id]) => estado.usuario.rol === 'admin' || !['datos', 'usuarios', 'seguro', 'mail'].includes(id))
+const SOLAPAS = [['', 'Inicio'], ['reservas', 'Reservas'], ['fechas', 'Disponibilidad'], ['seguro', 'Seguro'], ['datos', 'Datos y precios'], ['estadisticas', 'Estadísticas'], ['usuarios', 'Usuarios'], ['mail', 'Mail']];
+export const solapas = (actual) => `<nav class="fila-scroll solapas" aria-label="Administración">${SOLAPAS.filter(([id]) => estado.usuario.rol === 'admin' || !['datos', 'usuarios', 'estadisticas', 'seguro', 'mail'].includes(id))
   .map(([id, n]) => `<a class="chip" href="#/admin${id ? `/${id}` : ''}" ${actual === id ? 'aria-pressed="true" aria-current="page"' : ''}>${n}</a>`).join('')}</nav>`;
 const marco = (id, titulo, html, accion = '') => { $app.innerHTML = `<div class="pantalla"><div class="cabecera"><div class="titulo"><h1>${titulo}</h1></div>${accion}</div>${solapas(id)}${html}</div>`; };
 const filaReserva = (x) => `<a class="fila" href="#/admin/reservas/${x.id}"><span><b>${esc(x.inquilino?.nombre || 'Sin nombre')}</b><span class="chico">${fechaAr(x.retiro_fecha)} al ${fechaAr(x.devolucion_fecha)} · ${x.numero} · ${plata(x.total, x.datos.moneda)}</span></span>${chapa(x.estado)}</a>`;

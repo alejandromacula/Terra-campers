@@ -72,6 +72,32 @@ const ESQUEMA = [
     FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE CASCADE
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 
+  // Medición de uso para las estadísticas del panel. visitante es un número al azar guardado en el teléfono; no se guarda la IP.
+  `CREATE TABLE IF NOT EXISTS visitas (
+    id CHAR(36) PRIMARY KEY,
+    visitante CHAR(36) NOT NULL,
+    usuario_id INT UNSIGNED NULL,
+    origen VARCHAR(60) NOT NULL DEFAULT 'directo',
+    dispositivo ENUM('iphone','android','compu','otro') NOT NULL DEFAULT 'otro',
+    instalada TINYINT(1) NOT NULL DEFAULT 0,
+    inicio DATETIME NOT NULL,
+    fin DATETIME NOT NULL,
+    FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL,
+    INDEX (inicio), INDEX (visitante, inicio)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS eventos (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    visita_id CHAR(36) NOT NULL,
+    tipo VARCHAR(20) NOT NULL,
+    pantalla VARCHAR(20) NOT NULL DEFAULT '',
+    detalle VARCHAR(60) NOT NULL DEFAULT '',
+    segundos SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    scroll TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    creado_en DATETIME NOT NULL,
+    FOREIGN KEY (visita_id) REFERENCES visitas(id) ON DELETE CASCADE,
+    INDEX (creado_en, tipo), INDEX (visita_id, id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
   // ---- alquileres ----
   // Datos del locador, la camioneta y valores habituales (una sola fila).
   `CREATE TABLE IF NOT EXISTS configuracion (
