@@ -120,22 +120,33 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
   };
 
   // Quién dejó el mail por una guía y si abrió el que le mandamos.
-  // Quiénes pidieron cada guía. Se puede mirar una sola o a quienes se llevaron más de una.
-  let deGuia = '';
-  const cuales = () => d.personas.filter((x) => (deGuia === '+' ? Object.keys(x.guias).length > 1 : !deGuia || x.guias[deGuia]));
-  const filasPersonas = (todas) => {
-    const l = cuales(); const ver = todas ? l : l.slice(0, 20);
-    const estadoGuia = (g) => (g.bajadas ? `la descargó${g.bajadas > 1 ? ` ${g.bajadas} veces` : ''}` : g.sin_dato ? 'la pidió' : 'no la descargó');
-    return `<p class="chico">${n0(l.length)} ${l.length === 1 ? 'persona' : 'personas'}</p>${ver.map((x) => { const gs = Object.entries(x.guias); return `<div class="persona"><div><b>${esc(x.nombre || x.email)}</b><span class="chico">${x.nombre ? `${esc(x.email)}, ` : ''}${new Date(x.ultima).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}${x.confirmo ? ', confirmó el mail' : ''}</span></div>
-      <ul>${gs.map(([id, g]) => `<li>${esc(guia(id))} <span class="chico">${estadoGuia(g)}</span></li>`).join('')}</ul></div>`; }).join('')}${l.length > ver.length ? '<button class="btn btn-chico" data-mas-personas>Ver todas</button>' : ''}`;
-  };
-  const descargas = () => {
-    if (!d.personas.length) return caja('Quiénes descargaron las guías', '', vacio, 'ancha');
-    const ids = [...new Set(d.personas.flatMap((x) => Object.keys(x.guias)))];
-    if (deGuia && deGuia !== '+' && !ids.includes(deGuia)) deGuia = '';
-    const cuantas = (id) => d.personas.filter((x) => x.guias[id]).length;
-    return caja('Quiénes descargaron las guías', 'El nombre aparece si se registraron. Si no, solo dejaron el mail', `<label class="campo"><span>Ver</span><select id="de-guia"><option value="">Todas las guías</option><option value="+" ${deGuia === '+' ? 'selected' : ''}>Se llevaron más de una (${d.personas.filter((x) => Object.keys(x.guias).length > 1).length})</option>${ids.map((id) => `<option value="${esc(id)}" ${deGuia === id ? 'selected' : ''}>${esc(guia(id))} (${cuantas(id)})</option>`).join('')}</select></label>
-      <div id="personas">${filasPersonas(false)}</div>`, 'ancha');
+  // Tabla de quiénes descargaron guías. Los datos se piden por página.
+  const tb = { buscar: '', guia: '', orden: 'ultima', sentido: 'desc', pagina: 1 };
+  const COLP = [['nombre', 'Nombre'], ['apellido', 'Apellido'], ['email', 'Mail'], ['cuantas', 'Guías que descargó'], ['ultima', 'Fecha y hora']];
+  const descargas = () => caja('Quiénes descargaron las guías', 'Nombre y apellido aparecen si se registraron en la aplicación', `<div class="filtros-tabla"><label class="campo"><span>Buscar</span><input type="search" id="tb-buscar" placeholder="Nombre, apellido o mail" value="${esc(tb.buscar)}"></label>
+      <label class="campo"><span>Guía</span><select id="tb-guia"></select></label></div><div id="tb" aria-live="polite"></div>`, 'ancha');
+  let pedido = 0;
+  const pedirTabla = async (foco) => {
+    const $t = $e.querySelector('#tb'); if (!$t) return;
+    const este = ++pedido;
+    $t.classList.add('espera');
+    try {
+      const x = await api(`/estadisticas/descargas?${new URLSearchParams({ ...consulta(), ...tb })}`);
+      if (este !== pedido || !$t.isConnected) return; // ya se pidió otra cosa
+      tb.pagina = x.pagina;
+      const $s = $e.querySelector('#tb-guia');
+      $s.replaceChildren(new Option('Todas', ''), new Option('Se llevaron más de una', '+'), ...x.por_guia.map((g) => new Option(`${guia(g.guia)} (${g.n})`, g.guia)));
+      if (tb.guia && ![...$s.options].some((o) => o.value === tb.guia)) $s.append(new Option(guia(tb.guia), tb.guia));
+      $s.value = tb.guia;
+      const flecha = (k) => (x.orden === k ? (x.sentido === 'asc' ? ' ▴' : ' ▾') : '');
+      const desde = (x.pagina - 1) * 20;
+      $t.innerHTML = x.total ? `<div class="tabla-caja"><table class="tabla tabla-personas"><thead><tr>${COLP.map(([k, t]) => `<th aria-sort="${x.orden === k ? (x.sentido === 'asc' ? 'ascending' : 'descending') : 'none'}"><button data-tb-orden="${k}">${t}${flecha(k)}</button></th>`).join('')}</tr></thead>
+        <tbody>${x.personas.map((q) => `<tr class="${q.nombre || q.apellido ? '' : 'solo-mail'}"><td>${esc(q.nombre) || '<span class="chico">Sin dato</span>'}</td><td>${esc(q.apellido) || '<span class="chico">Sin dato</span>'}</td><td>${esc(q.email)}</td><td><div class="chapas">${q.guias.map((g) => `<span class="${g.bajo ? '' : 'sin'}">${esc(guia(g.guia))}${g.bajo ? '' : ', no la bajó'}</span>`).join('')}</div></td><td>${new Date(q.ultima).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Argentina/Buenos_Aires' })}</td></tr>`).join('')}</tbody></table></div>
+        <div class="paginas"><span class="chico">${n0(desde + 1)} a ${n0(desde + x.personas.length)} de ${n0(x.total)}</span>${x.paginas > 1 ? `<span><button class="btn btn-chico" data-pagina="-1" ${x.pagina === 1 ? 'disabled' : ''}>Anterior</button> <span class="chico">Página ${x.pagina} de ${x.paginas}</span> <button class="btn btn-chico" data-pagina="1" ${x.pagina === x.paginas ? 'disabled' : ''}>Siguiente</button></span>` : ''}</div>`
+        : `<p class="chico">${tb.buscar || tb.guia ? 'No hay nadie con ese filtro en este período.' : 'Todavía nadie pidió una guía en este período.'}</p>`;
+      if (foco) $t.querySelector(foco)?.focus();
+    } catch (er) { if (este === pedido && $t.isConnected) $t.innerHTML = `<p class="error">${esc(er.message)}</p>`; }
+    $t.classList.remove('espera');
   };
   const mails = () => {
     const c = d.confirmacion;
@@ -182,9 +193,10 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
     if (t === 'mes') return `${m(a)} ${a.slice(0, 4)}`;
     return `Desde el ${diaCorto(a)}/${a.slice(0, 4)}`;
   };
+  const consulta = () => ({ periodo: tipo, ...(fecha ? { fecha } : {}), ...(origen ? { origen } : {}), ...(mias ? { mias: 1 } : {}) });
   const cargar = async () => {
     $e.classList.add('espera');
-    const q = new URLSearchParams({ periodo: tipo, ...(fecha ? { fecha } : {}), ...(origen ? { origen } : {}), ...(mias ? { mias: 1 } : {}), yo: visitante });
+    const q = new URLSearchParams({ ...consulta(), yo: visitante });
     try {
       const x = await api(`/estadisticas?${q}`);
       if (!$e.isConnected) return;
@@ -198,6 +210,7 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
       $o.replaceChildren(new Option('Todos', ''), ...claves.map((c) => new Option(deDonde(c), c))); $o.value = origen;
       history.replaceState(null, '', `#/admin/estadisticas?periodo=${tipo}${t ? '' : `&fecha=${fecha}`}${origen ? `&origen_filtro=${encodeURIComponent(origen)}` : ''}`);
       pintar();
+      tb.pagina = 1; pedirTabla();
     } catch (e) { $e.innerHTML = `<p class="error">${esc(e.message)}</p>`; }
     $e.classList.remove('espera');
   };
@@ -210,7 +223,9 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
   $app.querySelector('#fecha').addEventListener('change', (ev) => { if (ev.target.value) { fecha = ev.target.value; cargar(); } });
   $app.querySelector('#origen').addEventListener('change', (ev) => { origen = ev.target.value; cargar(); });
 
-  $e.addEventListener('change', (ev) => { if (ev.target.id === 'de-guia') { deGuia = ev.target.value; $e.querySelector('#personas').innerHTML = filasPersonas(false); } });
+  $e.addEventListener('change', (ev) => { if (ev.target.id === 'tb-guia') { tb.guia = ev.target.value; tb.pagina = 1; pedirTabla(); } });
+  let tecla = 0;
+  $e.addEventListener('input', (ev) => { if (ev.target.id === 'tb-buscar') { clearTimeout(tecla); tecla = setTimeout(() => { tb.buscar = ev.target.value.trim(); tb.pagina = 1; pedirTabla(); }, 300); } });
   $app.querySelector('#sin-mias').addEventListener('change', (ev) => { mias = !ev.target.checked; cargar(); });
 
   // ---- links para publicaciones
@@ -237,7 +252,14 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
   $e.addEventListener('click', async (ev) => {
     const o = ev.target.closest('[data-orden]'); const v = ev.target.closest('[data-visita]');
     if (o) { orden = o.dataset.orden; $e.querySelector('#t-lugares').innerHTML = lugares(false); $e.querySelector(`[data-orden="${orden}"]`).focus(); }
-    if (ev.target.closest('[data-mas-personas]')) $e.querySelector('#personas').innerHTML = filasPersonas(true);
+    const cp = ev.target.closest('[data-tb-orden]'); const pg = ev.target.closest('[data-pagina]');
+    if (cp) {
+      const k = cp.dataset.tbOrden;
+      // Los textos arrancan de la A a la Z; cantidad y fecha, de mayor a menor.
+      if (tb.orden === k) tb.sentido = tb.sentido === 'asc' ? 'desc' : 'asc'; else { tb.orden = k; tb.sentido = ['cuantas', 'ultima'].includes(k) ? 'desc' : 'asc'; }
+      tb.pagina = 1; pedirTabla(`[data-tb-orden="${k}"]`);
+    }
+    if (pg) { tb.pagina += Number(pg.dataset.pagina); pedirTabla(`[data-pagina="${pg.dataset.pagina}"]`); }
     if (ev.target.closest('[data-todos]')) $e.querySelector('#t-lugares').innerHTML = lugares(true);
     const mas = ev.target.closest('[data-mas-visitas]');
     if (mas) { $e.querySelectorAll('#ultimas .renglon[hidden]').forEach((x) => { x.hidden = false; }); mas.remove(); }

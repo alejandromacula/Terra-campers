@@ -54,6 +54,8 @@ const filtro = (desde, hasta, origen, mias) => ({ sql: `v.inicio >= ? AND v.inic
 
 // Cuentas creadas para probar desde un navegador del equipo.
 const PROPIOS = `(SELECT usuario_id FROM visitas WHERE usuario_id IS NOT NULL AND visitante IN ${INTERNOS})`;
+// Pedidos de guías (alias g, con su usuario u). Los parámetros son los mismos que los de filtro().
+const filtroPedidos = (origen, mias) => `g.pedido_en >= ? AND g.pedido_en < ?${origen ? ' AND g.origen = ?' : ''}${mias ? '' : ` AND u.rol = 'viajero' AND (g.visitante IS NULL OR g.visitante NOT IN ${INTERNOS}) AND u.id NOT IN ${PROPIOS}`}`;
 async function totales(desde, hasta, origen, mias) {
   const f = filtro(desde, hasta, origen, mias);
   const [v, e, u, r] = await Promise.all([
@@ -96,7 +98,7 @@ async function periodo(q) {
   if (tipo === 'dia') { a = f; b = mas(1); previo = mas(-1); }
   if (tipo === 'semana') { const d = (x.getUTCDay() + 6) % 7; a = mas(-d); b = mas(7 - d); previo = mas(-d - 7); }
   if (tipo === 'mes') { const m = (n) => new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + n, 1)).toISOString().slice(0, 10); a = m(0); b = m(1); previo = m(-1); }
-  if (tipo === 'todo') { const v = await uno('SELECT MIN(inicio) i FROM visitas'); a = v.i ? fechaDe(new Date(v.i)) : hoy; b = fechaDe(new Date(Date.now() + DIA)); }
+  if (tipo === 'todo') { const v = await uno('SELECT MIN(i) i FROM (SELECT MIN(inicio) i FROM visitas UNION ALL SELECT MIN(pedido_en) FROM pedidos_guia) t'); a = v.i ? fechaDe(new Date(v.i)) : hoy; b = fechaDe(new Date(Date.now() + DIA)); }
   const desde = inicioDe(a); const hasta = inicioDe(b);
   let antes = null;
   if (previo) {
@@ -147,8 +149,8 @@ estadisticas.get('/', envolver(async (req, res) => {
       LEFT JOIN LATERAL_T t ON t.visita_id = v.id ORDER BY v.inicio DESC`.replace('LATERAL_T', `(SELECT e.visita_id, SUM(e.segundos) segundos, SUM(e.tipo = 'pantalla') vistas, SUM(e.tipo = 'pantalla' AND e.pantalla = 'lugar') lugares, SUM(e.tipo NOT IN ('pantalla','sigue','recorrido')) acciones ${DE} GROUP BY e.visita_id)`), [...p, ...p]),
     filas('SELECT v.origen clave, COUNT(*) n FROM visitas v GROUP BY v.origen ORDER BY n DESC LIMIT 60', []),
     filas('SELECT codigo clave, nombre FROM enlaces', []),
-    filas(`SELECT g.id, u.id usuario, u.email, TRIM(CONCAT(u.nombre, ' ', u.apellido)) nombre, g.bajadas_web + g.bajadas_mail bajadas, g.baja_hash IS NOT NULL propio, g.guia, g.origen, g.mail_enviado, g.pedido_en, g.confirmado_en, TIMESTAMPDIFF(SECOND, g.pedido_en, g.confirmado_en) tardo FROM pedidos_guia g JOIN usuarios u ON u.id = g.usuario_id
-      WHERE g.pedido_en >= ? AND g.pedido_en < ?${origen ? ' AND g.origen = ?' : ''}${mias ? '' : ` AND u.rol = 'viajero' AND (g.visitante IS NULL OR g.visitante NOT IN ${INTERNOS}) AND u.id NOT IN ${PROPIOS}`} ORDER BY g.pedido_en DESC LIMIT 2000`),
+    filas(`SELECT g.id, u.email, g.guia, g.origen, g.mail_enviado, g.pedido_en, g.confirmado_en, TIMESTAMPDIFF(SECOND, g.pedido_en, g.confirmado_en) tardo FROM pedidos_guia g JOIN usuarios u ON u.id = g.usuario_id
+      WHERE ${filtroPedidos(origen, mias)} ORDER BY g.pedido_en DESC LIMIT 2000`),
   ]);
   const [marcas] = await pool.query(`SELECT e.detalle clave, SUM(e.tipo = 'guardar') guardados, SUM(e.tipo = 'sumar') sumados, SUM(e.tipo = 'fui') fueron ${DE} AND e.tipo IN ('guardar','sumar','fui') GROUP BY e.detalle`, p);
   const m = Object.fromEntries(marcas.map((x) => [x.clave, x]));
@@ -161,17 +163,41 @@ estadisticas.get('/', envolver(async (req, res) => {
   // Confirmación de mails: mitad de la gente tarda menos que "mitad".
   const conf = mails.filter((x) => x.confirmado_en).map((x) => x.tardo).sort((a, b) => a - b);
   const confirmacion = { pedidos: mails.length, enviados: mails.filter((x) => x.mail_enviado).length, confirmados: conf.length, mitad: conf.length ? conf[Math.floor((conf.length - 1) / 2)] : null };
-  // Quiénes pidieron guías, una fila por persona con todas las suyas. "bajadas" se cuenta desde que cada pedido tiene su link propio.
-  const personas = new Map();
-  for (const x of mails) {
-    if (!personas.has(x.usuario)) personas.set(x.usuario, { nombre: x.nombre || '', email: x.email, ultima: x.pedido_en, confirmo: false, guias: {} });
-    const q = personas.get(x.usuario); q.confirmo ||= !!x.confirmado_en;
-    const g = (q.guias[x.guia] ||= { bajadas: 0, sin_dato: false }); g.bajadas += num(x.bajadas); g.sin_dato ||= !num(x.propio);
-  }
   const numeros = (o) => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, num(x)]));
   res.json({
-    periodo: per, origen, mias, nombres: Object.fromEntries(enlaces.map((x) => [`g:${x.clave}`, x.nombre])), todos_origenes: todosOrigenes, confirmacion, mails: mails.slice(0, 100), personas: [...personas.values()].slice(0, 1000), ahora, antes, serie, gente: numeros(nuevos), embudo: numeros(embudo), seguidos, pantallas, salidas, origenes, aparatos, horas, guias, busquedas, vacias, recorrido, visitas,
+    periodo: per, origen, mias, nombres: Object.fromEntries(enlaces.map((x) => [`g:${x.clave}`, x.nombre])), todos_origenes: todosOrigenes, confirmacion, mails: mails.slice(0, 100), ahora, antes, serie, gente: numeros(nuevos), embudo: numeros(embudo), seguidos, pantallas, salidas, origenes, aparatos, horas, guias, busquedas, vacias, recorrido, visitas,
     lugares: lugares.map((x) => ({ ...x, guardados: num(m[x.clave]?.guardados), sumados: num(m[x.clave]?.sumados), fueron: num(m[x.clave]?.fueron) })),
+  });
+}));
+
+// Quiénes descargaron guías: una fila por persona, con buscador, filtro, orden y páginas.
+const POR_PAGINA = 20;
+const ORDEN = { nombre: "u.nombre = '', u.nombre", apellido: "u.apellido = '', u.apellido", email: 'u.email', cuantas: 'cuantas', ultima: 'ultima' };
+estadisticas.get('/descargas', envolver(async (req, res) => {
+  const { desde, hasta } = await periodo(req.query);
+  const origen = texto(req.query.origen, 60).toLowerCase();
+  const mias = req.query.mias === '1';
+  const buscar = texto(req.query.buscar, 80);
+  const guia = texto(req.query.guia, 30); // una guía, o "+" para quienes tienen más de una
+  const p = filtro(desde, hasta, origen, mias).p;
+  const DE = `FROM pedidos_guia g JOIN usuarios u ON u.id = g.usuario_id WHERE ${filtroPedidos(origen, mias)}`;
+  const partes = [...p]; let donde = ''; let teniendo = '';
+  if (buscar) { donde = " AND CONCAT(u.nombre, ' ', u.apellido, ' ', u.email) LIKE ?"; partes.push(`%${buscar.replace(/[\\%_]/g, '\\$&')}%`); }
+  if (guia === '+') teniendo = 'HAVING cuantas > 1';
+  else if (guia) { teniendo = 'HAVING SUM(g.guia = ?) > 0'; partes.push(guia); }
+  const grupo = `SELECT u.id, u.nombre, u.apellido, u.email, MAX(g.pedido_en) ultima, COUNT(DISTINCT g.guia) cuantas ${DE}${donde} GROUP BY u.id, u.nombre, u.apellido, u.email ${teniendo}`;
+  const { n } = await uno(`SELECT COUNT(*) n FROM (${grupo}) t`, partes);
+  const paginas = Math.max(1, Math.ceil(num(n) / POR_PAGINA));
+  const pagina = Math.min(paginas, Math.max(1, entero(req.query.pagina, 1e6)));
+  const orden = Object.hasOwn(ORDEN, req.query.orden) ? req.query.orden : 'ultima';
+  const sentido = req.query.sentido === 'asc' ? 'ASC' : 'DESC';
+  const [l] = await pool.query(`${grupo} ORDER BY ${ORDEN[orden]} ${sentido}, u.id DESC LIMIT ? OFFSET ?`, [...partes, POR_PAGINA, (pagina - 1) * POR_PAGINA]);
+  // Las guías de cada persona de esta página. Los pedidos sin link propio son de antes de que se contaran las descargas.
+  const [g] = l.length ? await pool.query(`SELECT u.id, g.guia, SUM(g.bajadas_web + g.bajadas_mail) bajadas, SUM(g.baja_hash IS NULL) viejos ${DE} AND u.id IN (?) GROUP BY u.id, g.guia ORDER BY MIN(g.pedido_en)`, [...p, l.map((x) => x.id)]) : [[]];
+  const [t] = await pool.query(`SELECT g.guia, COUNT(DISTINCT u.id) n ${DE} GROUP BY g.guia ORDER BY n DESC`, p);
+  res.json({
+    total: num(n), pagina, paginas, orden, sentido: sentido.toLowerCase(), por_guia: t.map((x) => ({ guia: x.guia, n: num(x.n) })),
+    personas: l.map((x) => ({ nombre: x.nombre || '', apellido: x.apellido || '', email: x.email, ultima: x.ultima, guias: g.filter((y) => y.id === x.id).map((y) => ({ guia: y.guia, bajo: num(y.bajadas) > 0 || num(y.viejos) > 0 })) })),
   });
 }));
 
