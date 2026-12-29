@@ -38,6 +38,8 @@ export async function cargarGuia() {
 export function salirLocal() {
   estado.usuario = null;
   guardar('tc-usuario', null);
+  ponerMarcas({ guardado: [], visitado: [] });
+  guardar('tc-marcas-falta', []);
 }
 
 // ---- viaje ----
@@ -65,14 +67,29 @@ export async function sincronizarViaje() {
 }
 window.addEventListener('online', sincronizarViaje);
 
-// Lugares con corazón. Quedan en el teléfono.
-let favoritos = leer('tc-favoritos', []);
-export const esFavorito = (codigo) => favoritos.includes(codigo);
-export function alternarFavorito(codigo) {
-  favoritos = esFavorito(codigo) ? favoritos.filter((c) => c !== codigo) : [...favoritos, codigo];
-  guardar('tc-favoritos', favoritos);
-  return esFavorito(codigo);
+// Lugares guardados con corazón y lugares a los que ya fue. Viven en la cuenta; en el teléfono queda una copia.
+let marcas = leer('tc-marcas', { guardado: [], visitado: [] });
+const ponerMarcas = (m) => { marcas = m; guardar('tc-marcas', marcas); };
+export const esFavorito = (codigo) => marcas.guardado.includes(codigo);
+export const esVisitado = (codigo) => marcas.visitado.includes(codigo);
+export const guardados = () => marcas.guardado;
+export const visitados = () => marcas.visitado;
+export function marcar(codigo, tipo) {
+  const si = !marcas[tipo].includes(codigo);
+  ponerMarcas({ ...marcas, [tipo]: si ? [...marcas[tipo], codigo] : marcas[tipo].filter((c) => c !== codigo) });
+  api(`/marcas/${codigo}`, { metodo: 'PUT', cuerpo: { tipo, activo: si } }).catch(() => { guardar('tc-marcas-falta', [...leer('tc-marcas-falta', []).filter((x) => x.codigo !== codigo || x.tipo !== tipo), { codigo, tipo, activo: si }]); });
+  return si;
 }
+// Sube lo que quedó pendiente sin señal y trae lo de la cuenta.
+export async function sincronizarMarcas() {
+  if (!estado.usuario || !navigator.onLine) return;
+  try {
+    for (const x of leer('tc-marcas-falta', [])) await api(`/marcas/${x.codigo}`, { metodo: 'PUT', cuerpo: { tipo: x.tipo, activo: x.activo } });
+    guardar('tc-marcas-falta', []);
+    ponerMarcas(await api('/marcas'));
+  } catch { /* sin señal: queda la copia */ }
+}
+window.addEventListener('online', sincronizarMarcas);
 
 export const enViaje = (codigo) => estado.viaje.lugares.includes(codigo);
 export function alternarEnViaje(codigo) {

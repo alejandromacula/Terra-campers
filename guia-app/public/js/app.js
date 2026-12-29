@@ -1,15 +1,17 @@
 // Terra Campers. Router por hash y pantallas.
 import { api } from './api.js';
-import { ico, icoDato } from './iconos.js';
+import { ico } from './iconos.js';
 import {
   estado, cargarUsuario, cargarGuia, salirLocal, sincronizarViaje,
-  enViaje, alternarEnViaje, usarViaje, esFavorito, alternarFavorito,
+  enViaje, alternarEnViaje, usarViaje, esFavorito, marcar, guardados, visitados, sincronizarMarcas,
 } from './estado.js';
-import * as offline from './offline.js';
 import * as alquileres from './alquileres.js';
 import * as viaje from './viaje.js';
-import { crearMapa, cercanos, km } from './mapa.js';
+import * as lugar from './lugar.js';
+import { crearMapa, cerrarChicos, mapaChico } from './mapa.js';
 import { vistaGuia } from './guias.js';
+import * as cuenta from './cuenta.js';
+import { quizasRecorrido, recorrido } from './recorrido.js';
 
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
@@ -50,6 +52,8 @@ export const acciones = (html = '') => { $acciones.innerHTML = html; return $acc
 
 alquileres.preparar({ $app, esc, avisar, ir, estado });
 viaje.preparar({ $app, esc, avisar, ir, estado, foto, plural, compartir, acciones, pintarNav });
+lugar.preparar({ $app, esc, avisar, ir, foto, compartir, acciones, corazon: (c) => corazon(c), textoAlternar: (d, l) => textoAlternar(d, l) });
+cuenta.preparar({ alEntrar: async () => { await cargarUsuario(); await Promise.all([recuperarViaje(), sincronizarMarcas()]); pintarNav(leerRuta().partes[0]); } });
 
 // ---------- barra de navegación ----------
 const SECCIONES = [
@@ -81,16 +85,14 @@ function tarjeta(L) {
     </div>
   </article>`;
 }
-const textoAlternar = (dentro) => (dentro ? `${ico.listo} En mi viaje` : `${ico.mas} Sumar`);
+const textoAlternar = (dentro, largo) => (dentro ? `${ico.listo} En mi viaje` : `${ico.mas} ${largo ? 'Agregar al viaje' : 'Sumar'}`);
 function estadoPernocte(L) {
-  const p = L.iconos.find(([t]) => t === 'pernocte');
-  if (!p) return '<span></span>';
-  const [, est] = p;
-  const texto = { ok: 'Se puede dormir', aviso: 'Dormir: ver detalle', no: 'No se puede dormir' }[est] || '';
-  return `<span class="estado ${est === 'ok' ? 'ok' : est === 'aviso' ? 'aviso' : ''}">${texto}</span>`;
+  const est = L.iconos.find(([t]) => t === 'pernocte')?.[1];
+  return est === 'ok' ? `<span class="estado ok">${ico.camper} Se puede dormir en casa rodante</span>` : '<span></span>';
 }
 
 // Botones para sumar un lugar al viaje, en cualquier pantalla.
+$app.addEventListener('click', (e) => { if (e.target.closest('[data-recorrido]')) recorrido(ir); });
 $app.addEventListener('click', (e) => {
   const b = e.target.closest('[data-alternar]');
   if (!b) return;
@@ -100,19 +102,23 @@ $app.addEventListener('click', (e) => {
   $app.querySelectorAll(`[data-alternar="${codigo}"]`).forEach((x) => {
     x.setAttribute('aria-pressed', dentro);
     x.classList.toggle('btn-ok', dentro);
-    if (x.classList.contains('btn-grande')) x.classList.toggle('btn-cta', !dentro);
-    x.innerHTML = textoAlternar(dentro);
+    if (x.classList.contains('btn-grande')) x.classList.toggle('btn-suma', !dentro);
+    x.innerHTML = textoAlternar(dentro, x.classList.contains('btn-grande'));
   });
   avisar(dentro ? `Sumaste ${estado.porCodigo[codigo].titulo} a tu viaje` : 'Lo sacamos de tu viaje');
   pintarNav(leerRuta().partes[0]);
 });
 
-// Corazones: quedan en el teléfono, sin cuenta.
+// Corazones: piden registrarse la primera vez.
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-corazon]');
   if (!b) return;
-  const si = alternarFavorito(b.dataset.corazon);
-  document.querySelectorAll(`[data-corazon="${b.dataset.corazon}"]`).forEach((x) => x.setAttribute('aria-pressed', si));
+  const codigo = b.dataset.corazon;
+  cuenta.conCuenta('Registrate para guardar este lugar', () => {
+    const si = marcar(codigo, 'guardado');
+    document.querySelectorAll(`[data-corazon="${codigo}"]`).forEach((x) => x.setAttribute('aria-pressed', si));
+    avisar(si ? 'Guardado. Lo encontrás en Perfil' : 'Lo sacamos de guardados');
+  });
 });
 
 // ---------- instalar en el teléfono ----------
@@ -153,37 +159,21 @@ function vistaCuenta(params) {
   const crear = params.get('crear') === '1';
   const vencido = params.get('link') === 'vencido';
   $app.innerHTML = `<div class="pantalla angosta">
-    <div class="titulo"><h1>${crear ? 'Crear una cuenta' : 'Entrar'}</h1>
-      <p class="bajada">${vencido ? 'Ese link ya se usó o venció. Entrá con tu contraseña o pedí otro.' : 'Es gratis y opcional. Con tu cuenta tus viajes quedan guardados y los abrís en cualquier teléfono.'}</p></div>
-    <form class="form" id="cuenta" novalidate>
-      <label class="campo"><span>Mail</span><input name="email" type="email" inputmode="email" autocomplete="${crear ? 'email' : 'username'}" required maxlength="190"></label>
-      <label class="campo"><span>Contraseña${crear ? ' (8 caracteres o más)' : ''}</span><input name="clave" type="password" autocomplete="${crear ? 'new-password' : 'current-password'}" required maxlength="200"></label>
-      <p class="error" id="error" hidden></p>
-      <button class="btn btn-cta ancho" type="submit">${crear ? 'Crear cuenta' : 'Entrar'}</button>
+    <div class="titulo"><h1>${crear ? 'Registrarte' : 'Entrar'}</h1>
+      <p class="bajada">${vencido ? 'Ese link ya se usó o venció. Entrá con tu contraseña o pedí otro.' : 'Es gratis. Con tu cuenta guardás lugares, marcás a dónde fuiste y tenés tus viajes en cualquier teléfono.'}</p></div>
+    <form class="form" id="cuenta" novalidate>${cuenta.camposCuenta(crear)}
+      <button class="btn btn-cta ancho" type="submit">${crear ? 'Registrarme' : 'Entrar'}</button>
       ${crear ? '' : '<button class="btn btn-plano" type="button" id="olvide">Olvidé mi contraseña</button>'}
       <a class="btn btn-plano" href="#/perfil${crear ? '' : '?crear=1'}">${crear ? 'Ya tengo cuenta' : 'Crear una cuenta'}</a>
     </form>
+    <button class="renglon" data-recorrido><span><b>Cómo funciona</b><span class="chico">Un recorrido corto por la aplicación</span></span>${ico.flecha}</button>
     ${bloqueInstalar()}
   </div>`;
   activarInstalar();
   const form = $app.querySelector('#cuenta');
-  const $err = form.querySelector('#error');
+  const $err = form.querySelector('.error');
   const mail = () => new FormData(form).get('email').trim();
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    $err.hidden = true;
-    const clave = new FormData(form).get('clave');
-    if (!EMAIL.test(mail())) return mostrarError($err, 'Revisá el mail, parece que falta algo.');
-    if (crear ? clave.length < 8 : !clave) return mostrarError($err, crear ? 'La contraseña tiene que tener 8 caracteres o más.' : 'Escribí tu contraseña.');
-    const btn = form.querySelector('[type=submit]');
-    btn.disabled = true;
-    try {
-      await api(crear ? '/auth/registro' : '/auth/ingresar', { metodo: 'POST', cuerpo: { email: mail(), clave } });
-      await cargarUsuario();
-      await recuperarViaje();
-      ir(esAdmin() ? '/admin' : '/perfil');
-    } catch (er) { mostrarError($err, er.message); btn.disabled = false; }
-  });
+  form.addEventListener('submit', async (e) => { e.preventDefault(); if (await cuenta.enviarCuenta(form, crear)) ir(esAdmin() ? '/admin' : '/perfil'); });
   form.querySelector('#olvide')?.addEventListener('click', async () => {
     try {
       if (!(await api('/auth/opciones')).mail) return mostrarError($err, 'Escribinos por Instagram (@terracampers) y te ayudamos a entrar.');
@@ -215,9 +205,10 @@ function vistaExplorar(params) {
     <h1 class="sr">Explorar lugares</h1>
     <label class="campo buscador"><span class="sr">Buscar</span>${ico.buscar}<input type="search" id="buscar" placeholder="Pueblo, provincia o parque" value="${esc(filtros.texto)}" enterkeyhint="search"></label>
     <div class="categorias" role="group" aria-label="Zonas">${CATEGORIAS.map(([id, n, i]) => `<button data-zona="${id}" aria-pressed="${filtros.zona === id}">${i}${n}</button>`).join('')}</div>
-    <div class="cabecera"><div class="chips"><button class="chip" data-filtro="pernocte" aria-pressed="${filtros.pernocte}">Se puede dormir</button>
+    <div class="cabecera filtros"><div class="fila-scroll"><button class="chip" data-filtro="pernocte" aria-pressed="${filtros.pernocte}">Se puede dormir en casa rodante</button>
       <button class="chip" data-filtro="guardados" aria-pressed="${filtros.guardados}">Guardados</button></div>
       <button class="btn btn-chico" id="ver-mapa" aria-pressed="${filtros.mapa}"></button></div>
+    <button class="renglon azar" id="azar">${ico.dado}<span><b>¿No sabés a dónde ir?</b><span class="chico">Te tiramos un lugar al azar</span></span>${ico.flecha}</button>
     <p class="chico" id="cuantos" role="status"></p>
     <div id="caja-mapa" hidden><div class="mapa" id="mapa"></div><div id="elegido"></div></div>
     <div class="grilla" id="grilla"></div>
@@ -246,7 +237,7 @@ function vistaExplorar(params) {
       pidiendo = true;
       try {
         mapa = await crearMapa($('#mapa'), { alTocarLugar(codigo) {
-          mapa.pintar({ paradas: [], elegido: codigo, cerca: Object.fromEntries(filtrar().map((L) => [L.codigo, ''])), lista: filtrar() });
+          mapa.pintar({ paradas: [], elegido: codigo, visitados: null, lista: filtrar() });
           $('#elegido').innerHTML = tarjeta(estado.porCodigo[codigo]);
         } });
         mapaLugares = mapa;
@@ -255,10 +246,11 @@ function vistaExplorar(params) {
       if (!mapa) return;
     }
     const ahora = filtrar();
-    mapa.pintar({ lista: ahora, cerca: Object.fromEntries(ahora.map((L) => [L.codigo, ''])) });
+    mapa.pintar({ lista: ahora, visitados: null });
     mapa.encuadrar(filtros.zona || filtros.texto || filtros.guardados ? ahora.map((L) => L.coord).filter(Boolean) : []);
   };
   pintar();
+  $('#azar').addEventListener('click', () => { const l = filtrar(); const x = (l.length ? l : g.lugares); ir(`/lugar/${x[Math.floor(Math.random() * x.length)].codigo}`); });
   $('#buscar').addEventListener('input', (e) => { filtros.texto = e.target.value; pintar(); });
   $('#ver-mapa').addEventListener('click', (e) => { filtros.mapa = !filtros.mapa; e.currentTarget.setAttribute('aria-pressed', filtros.mapa); pintar(); });
   $app.querySelectorAll('[data-zona]').forEach((b) => b.addEventListener('click', () => {
@@ -275,54 +267,6 @@ function vistaExplorar(params) {
   }));
 }
 
-// ---------- ficha de un lugar ----------
-async function vistaLugar(codigo) {
-  const L = estado.porCodigo[codigo];
-  if (!L) return vistaNoEncontrada();
-  const dentro = enViaje(codigo);
-  const creditos = L.fotos.map((slot) => estado.guia.creditos[slot]).filter(Boolean);
-  const cerca = L.coord ? cercanos(L.coord, [codigo]).slice(0, 6) : [];
-  $app.innerHTML = `<div class="pantalla">
-    <header class="ficha-hero">${foto(L.fotos[0], L.titulo, false, 'eager')}</header>
-    <div class="titulo"><h1>${esc(L.titulo)}</h1><span class="ubic">${esc(L.ubicacion)}</span><p class="bajada">${esc(L.bajada)}</p></div>
-    <div class="acciones-ficha">
-      <button class="btn btn-grande ${dentro ? 'btn-ok' : 'btn-cta'}" data-alternar="${L.codigo}" aria-pressed="${dentro}">${textoAlternar(dentro)}</button>
-    </div>
-    <div class="ficha">
-      <div class="principal">
-        <div class="lista-datos">${L.iconos.map(([t, est, txt]) => `<div>${icoDato(t, est)}<div><b>${esc(txt)}</b><span>${{ pernocte: 'Para dormir', combustible: 'Combustible', camino: 'El camino', altura: 'Altura' }[t] || ''}</span></div></div>`).join('')}</div>
-        ${L.bloques.map(([tit, txt]) => `<section class="bloque"><h2>${esc(tit)}</h2><p>${esc(txt)}</p></section>`).join('')}
-        <figure class="galeria-grande">${foto(L.destacada.img, L.destacada.titulo, false)}
-          <figcaption><b>${esc(L.destacada.titulo)}</b> <span>${esc(L.destacada.sub || '')}</span></figcaption></figure>
-        <section class="cierre"><h2>${esc(L.fila.titulo)}</h2>
-          <div class="galeria">${L.fila.items.map((it) => `<figure><div class="img">${foto(it.img, it.nombre)}</div><figcaption><b>${esc(it.nombre)}</b><span>${esc(it.texto)}</span></figcaption></figure>`).join('')}</div>
-        </section>
-        ${L.cierre.map(([tit, txt]) => `<section class="cierre"><h2>${esc(tit)}</h2><p>${esc(txt)}</p></section>`).join('')}
-        ${creditos.length ? `<p class="credito">Fotos: ${creditos.map((c) => c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.autor)}</a> (${esc(c.licencia)})` : `${esc(c.autor)} (${esc(c.licencia)})`).join(' · ')}</p>` : ''}
-      </div>
-      <aside>
-        <h2>Para llegar</h2>
-        <dl class="datos">${L.datos.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-        ${L.coord ? `<a class="btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${L.titulo}, ${L.ubicacion.replace(/ · /g, ', ')}, Argentina`)}" target="_blank" rel="noopener">Abrir en Google Maps</a>` : ''}
-        <button class="btn" data-accion="guardar">${ico.bajar} <span id="txt-guardar">Guardar para ver sin señal</span></button>
-      </aside>
-    </div>
-    ${cerca.length ? `<section class="seccion"><h2>Cerca de acá</h2><div class="fila-scroll carrusel">${cerca.map(({ L: x, d }) => `<a class="postal" href="#/lugar/${x.codigo}">${foto(x.fotos[0], '')}<b>${esc(x.titulo)}</b><span class="ubic">A ${km(d)} en línea recta</span></a>`).join('')}</div></section>` : ''}
-  </div>`;
-  window.scrollTo(0, 0);
-  const $a = acciones(`<button class="btn btn-icono" data-accion="volver" aria-label="Volver">${ico.volver}</button><button class="btn btn-icono" data-accion="compartir" aria-label="Compartir">${ico.compartir}</button>${corazon(codigo)}`);
-  $a.querySelector('[data-accion=volver]').addEventListener('click', () => (history.length > 1 ? history.back() : ir('/explorar')));
-  $a.querySelector('[data-accion=compartir]').addEventListener('click', () => compartir(L.titulo, `${L.titulo}, ${L.ubicacion}`, `${location.origin}/#/lugar/${L.codigo}`));
-  const $txt = $app.querySelector('#txt-guardar');
-  $app.querySelector('[data-accion=guardar]').addEventListener('click', async () => {
-    try {
-      const r = await offline.descargar([L], (p) => { $txt.textContent = `Guardando ${Math.round(p * 100)}%`; });
-      $txt.textContent = r.fallidas ? 'Faltaron fotos, probá de nuevo' : 'Guardado en el teléfono';
-    } catch (e) { $txt.textContent = 'Guardar para ver sin señal'; avisar(e.message); }
-  });
-  if (await offline.guardado(L)) $txt.textContent = 'Guardado en el teléfono';
-}
-
 async function compartir(titulo, texto, url) {
   if (navigator.share) {
     try { await navigator.share({ title: titulo, text: texto, url }); } catch { /* cancelado */ }
@@ -337,22 +281,34 @@ async function vistaPerfil(params = new URLSearchParams()) {
   let viajes = [];
   try { viajes = (await api('/itinerarios')).itinerarios; } catch { /* sin señal */ }
   const nueva = params.get('clave') === 'nueva';
+  await cargarGuia().catch(() => {});
+  const g = estado.guia;
+  const fui = visitados().filter((c) => estado.porCodigo[c]);
+  const fav = guardados().map((c) => estado.porCodigo[c]).filter(Boolean);
+  const zonas = (g?.regiones || []).map((R) => [R.nombre, fui.filter((c) => estado.porCodigo[c].region === R.id).length, g.lugares.filter((L) => L.region === R.id).length]).filter(([, n]) => n).sort((a, b) => b[1] / b[2] - a[1] / a[2]);
   $app.innerHTML = `<div class="pantalla angosta">
-    <div class="titulo"><h1>${esc(`${u.nombre} ${u.apellido}`.trim() || 'Tu cuenta')}</h1><span class="chico">${esc(u.email)}</span></div>
-    ${esAdmin() ? `<a class="renglon" href="#/admin"><b>Administración</b>${ico.flecha}</a>` : ''}
-    <section class="panel"><h2>Viajes guardados</h2>
+    <div class="titulo"><h1>${fui.length ? `Fuiste a ${plural(fui.length, 'lugar', 'lugares')}` : esc(`Hola${u.nombre ? `, ${u.nombre}` : ''}`)}</h1><p class="chico">${fui.length ? `Te quedan ${g.lugares.length - fui.length}.` : 'Cuando marques "Ya fui" en un lugar, aparece en este mapa.'}</p></div>
+    ${esAdmin() ? `<a class="renglon" href="#/admin"><span><b>Administración</b><span class="chico">Reservas, contratos y usuarios</span></span>${ico.flecha}</a>` : ''}
+    ${g ? '<div class="mapa mapa-perfil" data-mapa id="mi-mapa"></div>' : ''}
+    ${zonas.length ? `<div class="zonas-fui">${zonas.map(([n, a, b]) => `<div><b>${esc(n)}</b><span>${a} de ${b}</span><i style="--p:${Math.round((a / b) * 100)}%"></i></div>`).join('')}</div>
+      <button class="btn" data-accion="contar">${ico.compartir} Compartir mi mapa</button>` : ''}
+    <section class="seccion"><h2>Lugares guardados</h2>${fav.length ? `<div class="fila-scroll carrusel">${fav.map((L) => `<a class="postal" href="#/lugar/${L.codigo}">${foto(L.fotos[0], '')}<b>${esc(L.titulo)}</b></a>`).join('')}</div>` : '<p class="chico">Tocá el corazón de un lugar para guardarlo acá.</p>'}</section>
+    <section class="seccion"><h2>Mis viajes</h2>
       ${viajes.length ? viajes.map((it) => `<button class="renglon" data-viaje="${it.id}"><span><b>${esc(it.nombre)}</b><span class="chico">${plural(it.lugares.length, 'parada', 'paradas')}${estado.viaje.id === it.id ? ', abierto ahora' : ''}</span></span>${ico.flecha}</button>`).join('')
-      : '<p class="chico">No tenés viajes guardados.</p>'}
+      : '<p class="chico">Todavía no armaste ninguno. <a href="#/viaje">Empezar</a></p>'}
     </section>
+    <button class="renglon" data-recorrido><span><b>Cómo funciona</b><span class="chico">Un recorrido corto por la aplicación</span></span>${ico.flecha}</button>
     <form class="panel" id="cambiar-clave"><h2>${nueva ? 'Elegí una contraseña nueva' : 'Cambiar contraseña'}</h2>
       ${nueva ? '' : '<label class="campo"><span>Contraseña actual</span><input name="actual" type="password" autocomplete="current-password"></label>'}
       <label class="campo"><span>Contraseña nueva (8 caracteres o más)</span><input name="nueva" type="password" autocomplete="new-password" minlength="8"></label>
-      <p class="error" id="error-clave" hidden></p><button class="btn">Guardar contraseña</button></form>
+      <p class="error" id="error-clave" hidden></p><button class="btn">Guardar contraseña</button><p class="chico">Entraste como ${esc(u.email)}</p></form>
     ${bloqueInstalar()}
     <button class="btn" data-accion="borrar-offline">Borrar lo guardado sin señal</button>
     <button class="btn" data-accion="salir">Cerrar sesión</button>
   </div>`;
   activarInstalar();
+  if (g) mapaChico($app.querySelector('#mi-mapa'), (m) => { m.pintar({ visitados: fui }); m.encuadrar([]); });
+  $app.querySelector('[data-accion=contar]')?.addEventListener('click', () => compartir('Mi mapa', `Fui a ${fui.length} de ${g.lugares.length} lugares para recorrer Argentina.`, `${location.origin}/`));
   $app.querySelector('#cambiar-clave').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
@@ -509,7 +465,8 @@ async function enrutar() {
   const [primera = '', arg] = partes;
   const seccion = ANTES[primera] ?? primera;
   acciones();
-  viaje.cerrar();
+  document.body.classList.remove('en-ficha');
+  viaje.cerrar(); cerrarChicos();
   mapaLugares?.quitar(); mapaLugares = null;
 
   // El link para completar los datos de la reserva va sin menú.
@@ -524,9 +481,9 @@ async function enrutar() {
   }
   try { await cargarGuia(); } catch { return vistaSinConexion(); }
   switch (seccion) {
-    case 'explorar': return vistaExplorar(params);
-    case 'lugar': return vistaLugar(arg);
-    case 'viaje': return viaje.vistaViaje();
+    case 'explorar': vistaExplorar(params); return quizasRecorrido(ir);
+    case 'lugar': return estado.porCodigo[arg] ? (scrollTo(0, 0), lugar.vistaLugar(arg)) : vistaNoEncontrada();
+    case 'viaje': quizasRecorrido(ir); return viaje.vistaViaje();
     default: return vistaNoEncontrada();
   }
 }
@@ -549,6 +506,7 @@ async function recuperarViaje() {
 
 async function iniciar() {
   await cargarUsuario();
+  sincronizarMarcas();
   await recuperarViaje();
   await enrutar();
   ultimaSeccion = leerRuta().partes[0];

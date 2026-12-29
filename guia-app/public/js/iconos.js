@@ -2,6 +2,12 @@
 const svg = (cuerpo, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${cuerpo}</svg>`;
 
 export const ico = {
+  camara: svg('<path d="M4 8h3l1.500-2.500h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.500"/>'),
+  fiesta: svg('<path d="m5 20 4-11 6 6zM14 5c1 1 1 2 0 3M18 9c1-1 2-1 3 0M17 4l1-1"/>'),
+  historia: svg('<path d="M4 9h16M5 20h14M6.500 9v11M17.500 9v11M12 9v11M12 3 4 9h16z"/>'),
+  pata: svg('<circle cx="7" cy="10" r="1.700"/><circle cx="12" cy="7.500" r="1.700"/><circle cx="17" cy="10" r="1.700"/><path d="M12 12c-3 0-5 3-5 5s2 2.500 5 2.500 5-.500 5-2.500-2-5-5-5z"/>'),
+  bota: svg('<path d="M7 4v9l-1 4h13c0-3-4-3-5.500-5V4zM6 20h13"/>'),
+  dado: svg('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.500 8.500h.010M15.500 8.500h.010M12 12h.010M8.500 15.500h.010M15.500 15.500h.010" stroke-width="2.400"/>'),
   casa: svg('<path d="M4 11l8-7 8 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/>'),
   montana: svg('<path d="M2.5 19 9 7l4 7 2.500-4 6 9z"/><path d="m7 10.700 2 1.300 1.700-1.500"/>'),
   sol: svg('<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400"/>'),

@@ -8,7 +8,10 @@ import { config } from '../config.js';
 import { hayMail, mandar, mailGuia } from '../mail.js';
 
 // Mismos id que public/js/guias.js.
-const NOMBRES = { pueblos: 'Pueblos de Buenos Aires', 'ruta-40': 'Patagonia por la Ruta 40' };
+const NOMBRES = {
+  pueblos: 'Pueblos de Buenos Aires', 'siete-lagos': 'Siete Lagos y Bariloche', comarca: 'El Bolsón, Esquel y Los Alerces', 'ruta-40': 'Patagonia por la Ruta 40', costa: 'La costa patagónica',
+  'tierra-del-fuego': 'Tierra del Fuego', norte: 'Salta y Jujuy', litoral: 'Iberá, misiones e Iguazú', cuyo: 'San Juan, La Rioja y Mendoza', cordoba: 'Sierras de Córdoba',
+};
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,180}\.[^\s@]{2,}$/;
 const archivo = (id) => {
   if (!Object.hasOwn(NOMBRES, id)) return null;

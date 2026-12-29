@@ -11,6 +11,7 @@ import { ErrorDatos } from './contrato-datos.js';
 import rutasAuth from './routes/auth.js';
 import rutasGuias from './routes/guias.js';
 import rutasItinerarios from './routes/itinerarios.js';
+import rutasMarcas from './routes/marcas.js';
 import rutasAdmin from './routes/admin.js';
 import { panel as rutasAlquiler, publicas as rutasDatos, pedidos as rutasPedidos } from './routes/alquileres.js';
 
@@ -36,6 +37,7 @@ app.get('/api/salud', (_req, res) => res.json({ ok: true }));
 app.use('/api/auth', rutasAuth);
 app.use('/api/guias', rutasGuias);
 app.use('/api/itinerarios', rutasItinerarios);
+app.use('/api/marcas', rutasMarcas);
 app.use('/api/admin', rutasAdmin);
 app.use('/api/alquileres', rutasAlquiler);
 app.use('/api/mis-datos', rutasDatos);

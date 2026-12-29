@@ -20,7 +20,7 @@ export async function descargar(lugares, alAvanzar = () => {}) {
   if (!soportado) throw new Error('Este navegador no permite guardar para usar sin señal.');
   try { await navigator.storage?.persist?.(); } catch { /* opcional */ }
   const c = await caches.open(CACHE);
-  await c.add('/data/guia.json').catch(() => {});
+  await Promise.all(['/data/guia.json', '/extra/lugares.json', '/extra/senderos.json', '/extra/planos.json'].map((u) => c.add(u).catch(() => {})));
   const urls = lugares.flatMap(urlsDe);
   let hechas = 0;
   let fallidas = 0;

@@ -1,8 +1,9 @@
 // Mi viaje: se marca la salida en el mapa y se van sumando los lugares que quedan cerca.
 import { ico } from './iconos.js';
-import { alternarEnViaje, moverEnViaje, renombrarViaje, salirDesde, usarViaje } from './estado.js';
+import { alternarEnViaje, moverEnViaje, renombrarViaje, salirDesde, sincronizarViaje, usarViaje } from './estado.js';
 import * as offline from './offline.js';
-import { crearMapa, cercanos, distancia, km } from './mapa.js';
+import { cargarRed, cercanos, crearMapa, distancia, km, lugarA, ruta } from './mapa.js';
+import { conCuenta } from './cuenta.js';
 
 let $app, esc, avisar, estado, foto, plural, compartir, acciones, pintarNav;
 export function preparar(x) { ({ $app, esc, avisar, estado, foto, plural, compartir, acciones, pintarNav } = x); }
@@ -10,6 +11,7 @@ export function preparar(x) { ({ $app, esc, avisar, estado, foto, plural, compar
 const SUGERIDAS = ['Buenos Aires', 'Rosario', 'Córdoba', 'Mendoza', 'Neuquén', 'Bariloche', 'Salta'];
 const CERCA = 8;
 let mapa = null;
+let hayRed = false; // sin la red de rutas las distancias no se muestran
 let ciudades = null;
 
 // Al salir de la pantalla se desarma el mapa.
@@ -26,6 +28,7 @@ const lugaresDe = (v) => v.lugares.map((c) => estado.porCodigo[c]).filter(Boolea
 
 export async function vistaViaje() {
   cerrar();
+  hayRed = await cargarRed().then(() => true, () => false);
   $app.innerHTML = `<div class="pantalla viaje">
     <div class="titulo" id="cabeza"></div>
     <div class="viaje-cuerpo"><div class="viaje-mapa"><div class="mapa" id="mapa"><p class="chico">Abriendo el mapa…</p></div></div>
@@ -38,11 +41,11 @@ export async function vistaViaje() {
   // Lo cercano se mide desde la última parada; si no hay, desde la salida.
   const desde = () => {
     const ult = lugaresDe(estado.viaje).filter((L) => L.coord).at(-1);
-    if (ult) return { nombre: ult.titulo, punto: ult.coord };
+    if (ult) return { nombre: ult.titulo, ...lugarA(ult) };
     const i = estado.viaje.inicio;
     return i ? { nombre: i.nombre, punto: punto(i) } : null;
   };
-  const listaCerca = () => { const d = desde(); return d ? cercanos(d.punto, estado.viaje.lugares).slice(0, CERCA) : []; };
+  const listaCerca = () => { const d = desde(); return d && hayRed ? cercanos(d, estado.viaje.lugares).slice(0, CERCA) : []; };
   const eligiendoSalida = () => abriendoSalida || (!estado.viaje.inicio && !estado.viaje.lugares.length);
 
   const pintarMapa = (encuadrar) => {
@@ -102,16 +105,16 @@ export async function vistaViaje() {
     const dentro = estado.viaje.lugares.includes(elegido);
     const d = desde();
     return `<article class="elegido"><a class="img" href="#/lugar/${L.codigo}">${foto(L.fotos[0], '')}</a>
-      <div><h3>${esc(L.titulo)}</h3><span class="ubic">${esc(L.ubicacion)}${!dentro && d && L.coord ? `, a ${km(distancia(d.punto, L.coord))}` : ''}</span>
+      <div><h3>${esc(L.titulo)}</h3><span class="ubic">${esc(L.ubicacion)}${!dentro && d && hayRed && L.coord ? `, a unos ${km(ruta(d, lugarA(L)).km)}` : ''}</span>
       <div class="fila-acciones"><button class="btn btn-chico ${dentro ? '' : 'btn-cta'}" data-sumar="${L.codigo}">${dentro ? 'Sacar' : 'Sumar al viaje'}</button><a class="btn btn-chico" href="#/lugar/${L.codigo}">Ver el lugar</a></div></div></article>`;
   };
 
   const pintarCerca = () => {
     if (eligiendoSalida()) { pintarSalida(); return; }
     const l = listaCerca();
-    $('#cerca').innerHTML = `${fichaElegida()}<h2>Cerca de ${esc(desde().nombre)}</h2>
-      <p class="chico">En línea recta. Por ruta son más kilómetros.</p>
-      <div class="fila-scroll carrusel">${l.map(({ L, d }) => `<article class="postal"><a href="#/lugar/${L.codigo}">${foto(L.fotos[0], '')}<b>${esc(L.titulo)}</b></a><span class="ubic">A ${km(d)}</span>
+    $('#cerca').innerHTML = `${fichaElegida()}<h2>Cerca de ${esc(desde()?.nombre || 'tu viaje')}</h2>
+      <p class="chico">Kilómetros aproximados, por ruta.</p>
+      <div class="fila-scroll carrusel">${l.map(({ L, d }) => `<article class="postal"><a href="#/lugar/${L.codigo}">${foto(L.fotos[0], '')}<b>${esc(L.titulo)}</b></a><span class="ubic">A unos ${km(d)}</span>
         <button class="btn btn-chico" data-sumar="${L.codigo}" aria-label="Sumar ${esc(L.titulo)}">${ico.mas} Sumar</button></article>`).join('')}</div>`;
   };
 
@@ -121,28 +124,34 @@ export async function vistaViaje() {
     if (eligiendoSalida() || !lugares.length) { $('#paradas').innerHTML = ''; return; }
     const guardados = await offline.cuantosGuardados(lugares);
     if (!$('#paradas') || v !== estado.viaje) return;
-    const camino = [...(v.inicio ? [punto(v.inicio)] : []), ...lugares.map((L) => L.coord).filter(Boolean)];
-    const total = camino.slice(1).reduce((s, p, i) => s + distancia(camino[i], p), 0);
+    const camino = [...(v.inicio ? [{ punto: punto(v.inicio) }] : []), ...lugares.filter((L) => L.coord).map(lugarA)];
+    const tramos = hayRed ? camino.slice(1).map((p, i) => ruta(camino[i], p).km) : [];
+    const total = tramos.reduce((s, n) => s + n, 0);
+    const antes = (i) => tramos[v.inicio ? i : i - 1];
     const dias = Math.ceil(lugares.reduce((s, L) => s + diasDe(L), 0));
     const todo = guardados === lugares.length;
     $('#paradas').innerHTML = `<h2>${plural(lugares.length, 'parada', 'paradas')}</h2>
-      <p class="chico">${plural(dias, 'día', 'días')} para recorrer los lugares, sin contar el manejo.${camino.length > 1 ? ` ${km(total)} en línea recta.` : ''}</p>
+      <p class="chico">${total ? `Unos ${km(total)} por ruta. ` : ''}${plural(dias, 'día', 'días')} para conocer los lugares, sin contar el manejo.</p>
       <ol class="paradas">${lugares.map((L, i) => `<li><span class="n">${i + 1}</span>
-        <a href="#/lugar/${L.codigo}"><b>${esc(L.titulo)}</b><span class="chico">${esc(L.ubicacion)}</span></a>
+        <a href="#/lugar/${L.codigo}"><b>${esc(L.titulo)}</b><span class="chico">${antes(i) ? `A unos ${km(antes(i))}` : esc(L.ubicacion)}</span></a>
         <span class="mover"><button data-mover="-1" data-codigo="${L.codigo}" aria-label="Subir ${esc(L.titulo)}" ${i === 0 ? 'disabled' : ''}>${ico.arriba}</button>
         <button data-mover="1" data-codigo="${L.codigo}" aria-label="Bajar ${esc(L.titulo)}" ${i === lugares.length - 1 ? 'disabled' : ''}>${ico.abajo}</button>
         <button data-sumar="${L.codigo}" aria-label="Sacar ${esc(L.titulo)}">${ico.cruz}</button></span></li>`).join('')}</ol>
-      <a class="btn btn-cta ancho" href="#/reservar">Reservar la camper</a>
-      <button class="btn ancho" id="bajar">${ico.bajar} <span>${todo ? 'Guardado en el teléfono' : `Guardar para ver sin señal (${offline.pesoEstimado(lugares.length)} MB)`}</span></button>
+      ${estado.usuario ? '' : '<button class="btn btn-cta ancho" id="registrar">Guardar este viaje</button>'}
+      <button class="btn ancho" id="bajar">${ico.bajar} <span>${todo ? 'Se ve sin señal' : `Ver sin señal (${offline.pesoEstimado(lugares.length)} MB)`}</span></button>
+      <a class="renglon" href="#/reservar">${ico.camper}<span><b>¿Lo querés hacer en casa rodante?</b><span class="chico">Podés alquilar nuestra camioneta</span></span>${ico.flecha}</a>
       <button class="btn btn-plano ancho" id="vaciar">Empezar otro viaje</button>`;
-    $('#bajar').addEventListener('click', async (e) => {
+    $('#registrar')?.addEventListener('click', () => conCuenta('Registrate para guardar tu viaje', async () => { await sincronizarViaje(); avisar('Viaje guardado en tu cuenta'); pintarParadas(); }));
+    $('#bajar').addEventListener('click', (e) => {
       const btn = e.currentTarget; const $t = btn.querySelector('span');
-      btn.disabled = true;
-      try {
-        const r = await offline.descargar(lugares, (p) => { $t.textContent = `Guardando ${Math.round(p * 100)}%`; });
-        avisar(r.fallidas ? `Faltaron ${plural(r.fallidas, 'foto', 'fotos')}. Probá de nuevo con mejor señal.` : 'Listo, el viaje se ve sin señal');
-      } catch (er) { avisar(er.message); }
-      if ($('#paradas')) pintarParadas();
+      conCuenta('Registrate para verlo sin señal', async () => {
+        btn.disabled = true;
+        try {
+          const r = await offline.descargar(lugares, (p) => { $t.textContent = `Guardando ${Math.round(p * 100)}%`; });
+          avisar(r.fallidas ? `Faltaron ${plural(r.fallidas, 'foto', 'fotos')}. Probá de nuevo con mejor señal` : 'Listo, el viaje se ve sin señal');
+        } catch (er) { avisar(er.message); }
+        if ($('#paradas')) pintarParadas();
+      });
     });
     $('#vaciar').addEventListener('click', () => {
       if (!confirm(estado.usuario ? '¿Empezar otro viaje? Este queda guardado en tu cuenta.' : '¿Empezar otro viaje? Este se borra.')) return;
@@ -167,8 +176,10 @@ export async function vistaViaje() {
   });
 
   pintar();
+  if (!$('#mapa')) return;
   try {
     const $m = $('#mapa');
+    if (!$m) return;
     const nuevo = await crearMapa($m, {
       alTocarLugar(codigo) {
         const L = estado.porCodigo[codigo];
@@ -184,7 +195,6 @@ export async function vistaViaje() {
     });
     if (!nuevo) return;
     mapa = nuevo;
-    $m.querySelector('p')?.remove();
     pintarMapa(true);
   } catch (e) { const $m = $('#mapa'); if ($m) $m.innerHTML = `<p class="chico">${esc(e.message)}</p>`; }
 }
