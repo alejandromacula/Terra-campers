@@ -6,7 +6,7 @@ import { GUIAS } from './guias.js';
 
 const PANTALLA = { explorar: 'Explorar', lugar: 'Página de un lugar', viaje: 'Mi viaje', reservar: 'Reservar', perfil: 'Perfil', guia: 'Landing de una guía', datos: 'Datos del contrato', '': 'Otra' };
 const APARATO = { iphone: 'iPhone', android: 'Android', compu: 'Computadora', otro: 'Otro' };
-const ACCION = { guardar: 'Guardó con corazón', fui: 'Marcó que fue', sumar: 'Sumó al viaje', compartir: 'Compartió', comentar: 'Comentó', buscar: 'Buscó', sin_resultado: 'Buscó y no encontró', sin_senal: 'Guardó para ver sin señal', registro: 'Se registró', guia_mail: 'Dejó el mail por la guía', guia_pdf: 'Abrió el PDF', reserva: 'Pidió una reserva', recorrido: 'Recorrido guiado', azar: 'Pidió un lugar al azar', mapa_externo: 'Abrió Google Maps', instagram: 'Fue a Instagram' };
+const ACCION = { instalar: 'Agregar al inicio', guardar: 'Agregó a favoritos', fui: 'Marcó que fue', sumar: 'Sumó al viaje', compartir: 'Compartió', comentar: 'Comentó', buscar: 'Buscó', sin_resultado: 'Buscó y no encontró', sin_senal: 'Guardó para ver sin señal', registro: 'Se registró', guia_mail: 'Dejó el mail por la guía', guia_pdf: 'Abrió el PDF', reserva: 'Pidió una reserva', recorrido: 'Recorrido guiado', azar: 'Pidió un lugar al azar', mapa_externo: 'Abrió Google Maps', instagram: 'Fue a Instagram' };
 const n0 = (x) => Math.round(x).toLocaleString('es-AR');
 const n1 = (x) => x.toLocaleString('es-AR', { maximumFractionDigits: 1 });
 const tiempo = (s) => { const x = Math.round(s); return x < 60 ? `${x} s` : x < 3600 ? `${Math.floor(x / 60)} min${x % 60 && x < 600 ? ` ${x % 60} s` : ''}` : `${Math.floor(x / 3600)} h ${Math.round((x % 3600) / 60)} min`; };
@@ -88,7 +88,7 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
       ${D.map((t, i) => `<span>${t.slice(0, 3)}</span>${Array.from({ length: 8 }, (_, h) => { const v = m[`${i}-${h}`] || 0; return `<button type="button" aria-label="${t} de ${h * 3} a ${h * 3 + 3}: ${v} visitas" data-globito="${v} ${v === 1 ? 'visita' : 'visitas'}|${t}, ${h * 3} a ${h * 3 + 3} h" style="--o:${v ? 0.12 + 0.88 * (v / max) : 0}"></button>`; }).join('')}`).join('')}</div>`);
   };
 
-  const COL = [['vistas', 'Vistas', n0], ['visitantes', 'Personas', n0], ['segundos', 'Tiempo', tiempo], ['scroll', 'Bajaron hasta', (x) => `${Math.round(x)}%`], ['guardados', 'Corazones', n0], ['sumados', 'Al viaje', n0], ['fueron', 'Ya fueron', n0]];
+  const COL = [['vistas', 'Vistas', n0], ['visitantes', 'Personas', n0], ['segundos', 'Tiempo', tiempo], ['scroll', 'Bajaron hasta', (x) => `${Math.round(x)}%`], ['guardados', 'Favoritos', n0], ['sumados', 'Al viaje', n0], ['fueron', 'Ya fueron', n0]];
   const lugares = (todos) => {
     const l = [...d.lugares].sort((a, b) => (b[orden] || 0) - (a[orden] || 0));
     const q = todos ? l : l.slice(0, 12);

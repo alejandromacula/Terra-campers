@@ -196,6 +196,7 @@ export async function crearMapa($caja, o = {}) {
 // Mapas chicos de las fichas: se arman recién cuando están por verse, y se desarman al cambiar de pantalla.
 let abiertos = [];
 export function mapaChico($caja, armar, o = {}) {
+  if (!$caja) return; // se cambió de pantalla antes de que cargara
   const ver = new IntersectionObserver(async ([x]) => {
     if (!x.isIntersecting) return;
     ver.disconnect();

@@ -8,8 +8,8 @@ import { conCuenta } from './cuenta.js';
 import { medir } from './medir.js';
 import { MAXIMO, preparar as prepararFoto, subir } from './fotos.js';
 
-let $app, esc, avisar, ir, foto, compartir, acciones, corazon, textoAlternar;
-export function preparar(x) { ({ $app, esc, avisar, ir, foto, compartir, acciones, corazon, textoAlternar } = x); }
+let $app, esc, avisar, ir, foto, compartir, acciones, corazon, favorito, textoAlternar;
+export function preparar(x) { ({ $app, esc, avisar, ir, foto, compartir, acciones, corazon, favorito, textoAlternar } = x); }
 
 // Los textos del libro usan ~ y puntos medios para ahorrar lugar; en la app se leen mejor sin eso.
 const claro = (t) => String(t || '').replace(/~\s?/g, '').replace(/ · /g, ', ');
@@ -88,8 +88,9 @@ export async function vistaLugar(codigo) {
     <p class="bajada">${esc(claro(L.bajada))}</p>
     <div class="acciones-ficha">
       <button class="btn btn-grande ${dentro ? 'btn-ok' : 'btn-suma'}" data-alternar="${codigo}" aria-pressed="${dentro}">${textoAlternar(dentro, true)}</button>
-      <button class="btn" data-accion="guardar">${ico.bajar} <span id="txt-guardar">Ver sin señal</span></button>
+      ${favorito(codigo)}
       <button class="btn ${fui ? 'btn-ok' : ''}" data-accion="fui" aria-pressed="${fui}">${ico.listo} <span>${fui ? 'Ya fui' : 'Marcar que fui'}</span></button>
+      <button class="btn" data-accion="guardar">${ico.bajar} <span id="txt-guardar">Ver sin señal</span></button>
     </div>
     <section class="historia" id="historia"><h2>${esc(primera)}</h2><p>${parrafo(historia || L.bloques[0][1])}</p></section>
     ${datos.length ? carrusel('Datos del lugar', datos.map(([t, x]) => `<article class="tarj tarj-dato">${iconoDe(t)}<h3>${esc(t)}</h3><p>${parrafo(x)}</p></article>`)) : ''}

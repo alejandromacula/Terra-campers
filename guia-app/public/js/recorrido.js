@@ -1,16 +1,19 @@
 // Recorrido guiado: la primera vez que se abre la app muestra, sobre las pantallas de verdad, para qué sirve cada parte.
 import { medir } from './medir.js';
+import { puedeInstalar } from './instalar.js';
 
 const CLAVE = 'tc-recorrido';
-const PASOS = [
+const TODOS = [
   { ruta: '/explorar', en: '.categorias', titulo: 'Elegí a dónde querés ir', texto: 'Tocá una zona o buscá por nombre. Cada tarjeta es un lugar, con su historia y qué hacer.' },
-  { ruta: '/explorar', en: '.tarjeta .corazon', titulo: 'Guardá los que te gusten', texto: 'Con el corazón los encontrás después en Perfil. La primera vez te pedimos registrarte, es gratis.' },
+  { ruta: '/explorar', en: '.tarjeta .corazon', titulo: 'Agregá a favoritos los que te gusten', texto: 'Tocá Favorito y el lugar queda guardado. Después los ves todos juntos en Perfil. La primera vez te pedimos registrarte, es gratis.' },
   { ruta: '/lugar/AUS-06', en: '#historia', titulo: 'Primero, la historia', texto: 'Cada lugar empieza por lo que lo hace distinto. Más abajo están los senderos, qué hacer y los consejos para la foto.' },
   { ruta: '/lugar/AUS-06', en: '#casa-rodante', titulo: 'Si vas en casa rodante', texto: 'Este apartado te dice si podés dormir ahí, dónde cargar nafta y cómo está el camino. Si vas en auto, salteá lo de dormir.' },
   { ruta: '/lugar/AUS-06', en: '.acciones-ficha [data-alternar]', titulo: 'Sumalo a tu viaje', texto: 'Con este botón el lugar pasa a tu recorrido.' },
   { ruta: '/viaje', en: '.viaje-mapa', titulo: 'Armá el recorrido', texto: 'Marcá de dónde salís y el mapa te muestra qué hay cerca, con los kilómetros por ruta. Tocá un lugar para sumarlo.' },
+  { ruta: '/explorar', en: '#instalar-app', instalar: true, titulo: 'Agregala a tu inicio', texto: 'Te queda en el teléfono como una aplicación más y abre aunque no tengas señal.' },
   { ruta: '/viaje', en: '.nav a[href="#/reservar"]', titulo: '¿Te gustó algo y lo querés hacer?', texto: 'En Reservar podés alquilar nuestra camioneta y salir.' },
 ];
+let PASOS = TODOS;
 const visto = () => { try { return !!localStorage.getItem(CLAVE); } catch { return true; } };
 const marcar = () => { try { localStorage.setItem(CLAVE, '1'); } catch { /* sin almacenamiento */ } };
 const esperar = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
@@ -22,6 +25,8 @@ export function quizasRecorrido(ir) { if (!visto() && !activo) setTimeout(() => 
 export async function recorrido(ir) {
   if (activo) return;
   activo = true;
+  if (puedeInstalar()) { try { localStorage.removeItem('tc-instalar'); } catch { /* sin almacenamiento */ } }
+  PASOS = TODOS.filter((p) => !p.instalar || puedeInstalar());
   marcar();
   const vuelta = location.hash.replace(/^#/, '') || '/explorar';
   const antes = document.activeElement;
@@ -43,6 +48,7 @@ export async function recorrido(ir) {
   };
   const buscar = async (q) => { for (let n = 0; n < 40; n++) { const e = document.querySelector(q); if (e?.getBoundingClientRect().height) return e; await esperar(75); } return null; };
   const teclas = (e) => {
+    if (document.querySelector('dialog[open]')) return;
     if (e.key === 'Escape') terminar();
     else if (e.key === 'Tab') { const b = [...$g.querySelectorAll('button')]; const k = b.indexOf(document.activeElement); e.preventDefault(); b[(k + (e.shiftKey ? b.length - 1 : 1)) % b.length]?.focus(); }
   };
@@ -68,7 +74,7 @@ export async function recorrido(ir) {
     await esperar(quieto() ? 0 : 60);
     const ult = n === PASOS.length - 1;
     $g.innerHTML = `<div class="puntos" aria-hidden="true">${PASOS.map((_, k) => `<i class="${k === n ? 'si' : ''}"></i>`).join('')}</div>
-      <h2 id="rec-t">${p.titulo}</h2><p id="rec-x">${p.texto}</p>
+      <h2 id="rec-t">${p.titulo}</h2><p id="rec-x">${p.texto}</p>${p.instalar ? '<button class="btn btn-borde ancho" data-instalar-app>Agregar al inicio</button>' : ''}
       <div class="globo-pie"><button class="btn btn-plano" data-salir>${ult ? 'Ver Reservar' : 'Saltar'}</button><button class="btn btn-cta" data-sigue>${ult ? 'Empezar' : 'Siguiente'}</button></div>`;
     $g.querySelector('[data-salir]').addEventListener('click', () => { medir('recorrido', ult ? 'termino' : `salio en ${n + 1}`); terminar(ult ? '/reservar' : ''); });
     $g.querySelector('[data-sigue]').addEventListener('click', () => (ult ? (medir('recorrido', 'termino'), terminar('/explorar')) : mostrar(n + 1)));

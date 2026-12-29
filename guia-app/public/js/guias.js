@@ -1,5 +1,6 @@
 // Una landing por guía, para los links de Instagram: /#/guia/<id>. Los datos están en guias-datos.js.
 import { api } from './api.js';
+import { renglonInstalar } from './instalar.js';
 import { GUIAS } from './guias-datos.js';
 import { agregarVarios, estado, usarViaje } from './estado.js';
 import { cargarRed, mapaChico } from './mapa.js';
@@ -55,6 +56,7 @@ function vistaLista(id, g, email, { $app, esc, foto, ico }) {
     <div class="guia-lista">${foto(g.foto, '')}<div class="titulo"><h1>Tu guía está lista</h1><span class="chico">${esc(g.nombre)}</span></div></div>
     <a class="btn btn-cta ancho" href="/api/guias/${id}.pdf" target="_blank" rel="noopener">${ico.bajar} Descargar PDF</a>
     ${email ? `<p class="chico">También te lo mandamos a ${esc(email)}. Abrí el mail y tocá el link: así sabemos que te llegó.</p>` : ''}
+    ${renglonInstalar()}
     <hr class="raya">
     <div class="titulo"><h2>¿Querés organizar tu viaje en la aplicación?</h2><p class="bajada">Mirá los lugares en el mapa y armá tus recorridos, gratis. Los podés guardar para cuando estés sin conexión.</p></div>
     ${g.escapadas ? '<a class="btn btn-borde ancho" href="#/viaje">Organizar mi viaje</a>' : '<button class="btn btn-borde ancho" id="cargar-viaje">Armar mi viaje con estos lugares</button>'}

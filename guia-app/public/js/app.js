@@ -14,6 +14,7 @@ import * as cuenta from './cuenta.js';
 import { limpiarDireccion, llegarPor, medir, verPantalla } from './medir.js';
 import { vistaEstadisticas } from './estadisticas.js';
 import { quizasRecorrido, recorrido } from './recorrido.js';
+import { avisoInstalar, renglonInstalar } from './instalar.js';
 
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
@@ -54,7 +55,7 @@ export const acciones = (html = '') => { $acciones.innerHTML = html; return $acc
 
 alquileres.preparar({ $app, esc, avisar, ir, estado });
 viaje.preparar({ $app, esc, avisar, ir, estado, foto, plural, compartir, acciones, pintarNav });
-lugar.preparar({ $app, esc, avisar, ir, foto, compartir, acciones, corazon: (c) => corazon(c), textoAlternar: (d, l) => textoAlternar(d, l) });
+lugar.preparar({ $app, esc, avisar, ir, foto, compartir, acciones, corazon: (c) => corazon(c), favorito: (c) => favorito(c, true), textoAlternar: (d, l) => textoAlternar(d, l) });
 cuenta.preparar({ alEntrar: async () => { await cargarUsuario(); await Promise.all([recuperarViaje(), sincronizarMarcas()]); pintarNav(leerRuta().partes[0]); } });
 
 // ---------- barra de navegación ----------
@@ -73,10 +74,13 @@ function pintarNav(actual) {
 }
 
 // ---------- tarjetas reutilizables ----------
-const corazon = (codigo) => `<button class="corazon" data-corazon="${codigo}" aria-pressed="${esFavorito(codigo)}" aria-label="Guardar ${esc(estado.porCodigo[codigo].titulo)}">${ico.corazon}</button>`;
+const corazon = (codigo) => `<button class="corazon" data-corazon="${codigo}" aria-pressed="${esFavorito(codigo)}" aria-label="Agregar ${esc(estado.porCodigo[codigo].titulo)} a favoritos">${ico.corazon}</button>`;
+// El mismo botón, con el texto a la vista: "Favorito" en las tarjetas y completo en la ficha.
+const textoFavorito = (si, largo) => (si ? 'En favoritos' : largo ? 'Agregar a favoritos' : 'Favorito');
+const favorito = (codigo, largo) => { const si = esFavorito(codigo); return `<button class="${largo ? 'btn' : 'corazon con-texto'}" data-corazon="${codigo}" ${largo ? 'data-largo' : ''} aria-pressed="${si}" aria-label="Agregar ${esc(estado.porCodigo[codigo].titulo)} a favoritos">${ico.corazon}<span>${textoFavorito(si, largo)}</span></button>`; };
 function tarjeta(L) {
   const dentro = enViaje(L.codigo);
-  return `<article class="tarjeta">${corazon(L.codigo)}
+  return `<article class="tarjeta">${favorito(L.codigo)}
     <a class="foto" href="#/lugar/${L.codigo}">${foto(L.fotos[0], L.titulo)}</a>
     <div class="cuerpo">
       <div class="linea"><a href="#/lugar/${L.codigo}" class="enlace-titulo"><h3>${esc(L.titulo)}</h3></a></div>
@@ -117,45 +121,13 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-corazon]');
   if (!b) return;
   const codigo = b.dataset.corazon;
-  cuenta.conCuenta('Registrate para guardar este lugar', () => {
+  cuenta.conCuenta('Registrate para agregarlo a favoritos', () => {
     const si = marcar(codigo, 'guardado');
-    document.querySelectorAll(`[data-corazon="${codigo}"]`).forEach((x) => x.setAttribute('aria-pressed', si));
+    document.querySelectorAll(`[data-corazon="${codigo}"]`).forEach((x) => { x.setAttribute('aria-pressed', si); const t = x.querySelector('span'); if (t) t.textContent = textoFavorito(si, 'largo' in x.dataset); });
     if (si) medir('guardar', codigo);
-    avisar(si ? 'Guardado. Lo encontrás en Perfil' : 'Lo sacamos de guardados');
+    avisar(si ? 'Agregado a favoritos. Lo ves en Perfil' : 'Lo sacamos de favoritos');
   });
 });
-
-// ---------- instalar en el teléfono ----------
-let pedidoInstalar = null;
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); pedidoInstalar = e; });
-const esInstalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const esIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const esInstagram = () => /Instagram|FBAN|FBAV|FB_IAB/.test(navigator.userAgent);
-
-function bloqueInstalar() {
-  if (esInstalada()) return '';
-  if (esInstagram()) {
-    return `<div class="instalar">${ico.compartir}<div><b>Estás dentro de Instagram.</b> Para guardarla en el teléfono, tocá los tres puntos (···) de arriba y elegí <b>Abrir en el navegador</b>.</div></div>`;
-  }
-  if (esIOS()) {
-    return `<div class="instalar">${ico.compartir}<div><b>Instalala en el iPhone:</b> en Safari tocá <b>Compartir</b> y después <b>Agregar a inicio</b>.</div></div>`;
-  }
-  return `<div class="instalar" data-instalar hidden>${ico.bajar}<div><b>Instalala en el teléfono.</b> También abre sin señal.</div><button class="btn btn-chico btn-borde" data-accion="instalar">Instalar</button></div>`;
-}
-function activarInstalar() {
-  const caja = $app.querySelector('[data-instalar]');
-  if (!caja) return;
-  const mostrar = () => { caja.hidden = !pedidoInstalar; };
-  mostrar();
-  window.addEventListener('beforeinstallprompt', mostrar, { once: true });
-  caja.querySelector('[data-accion=instalar]')?.addEventListener('click', async () => {
-    if (!pedidoInstalar) return;
-    pedidoInstalar.prompt();
-    await pedidoInstalar.userChoice.catch(() => {});
-    pedidoInstalar = null;
-    caja.hidden = true;
-  });
-}
 
 // ---------- cuenta: opcional ----------
 function vistaCuenta(params) {
@@ -171,9 +143,8 @@ function vistaCuenta(params) {
       <a class="btn btn-plano" href="#/perfil${crear ? '' : '?crear=1'}">${crear ? 'Ya tengo cuenta' : 'Crear una cuenta'}</a>
     </form>
     <button class="renglon" data-recorrido><span><b>Cómo funciona</b><span class="chico">Un recorrido corto por la aplicación</span></span>${ico.flecha}</button>
-    ${bloqueInstalar()}
+    ${renglonInstalar()}
   </div>`;
-  activarInstalar();
   const form = $app.querySelector('#cuenta');
   const $err = form.querySelector('.error');
   const mail = () => new FormData(form).get('email').trim();
@@ -209,8 +180,9 @@ function vistaExplorar(params) {
     <h1 class="sr">Explorar lugares</h1>
     <label class="campo buscador"><span class="sr">Buscar</span>${ico.buscar}<input type="search" id="buscar" placeholder="Pueblo, provincia o parque" value="${esc(filtros.texto)}" enterkeyhint="search"></label>
     <div class="categorias" role="group" aria-label="Zonas">${CATEGORIAS.map(([id, n, i]) => `<button data-zona="${id}" aria-pressed="${filtros.zona === id}">${i}${n}</button>`).join('')}</div>
+    ${avisoInstalar()}
     <div class="cabecera filtros"><div class="fila-scroll"><button class="chip" data-filtro="pernocte" aria-pressed="${filtros.pernocte}">Se puede dormir en casa rodante</button>
-      <button class="chip" data-filtro="guardados" aria-pressed="${filtros.guardados}">Guardados</button></div>
+      <button class="chip" data-filtro="guardados" aria-pressed="${filtros.guardados}">Favoritos</button></div>
       <button class="btn btn-chico" id="ver-mapa" aria-pressed="${filtros.mapa}"></button></div>
     <button class="renglon azar" id="azar">${ico.dado}<span><b>¿No sabés a dónde ir?</b><span class="chico">Te tiramos un lugar al azar</span></span>${ico.flecha}</button>
     <p class="chico" id="cuantos" role="status"></p>
@@ -230,7 +202,7 @@ function vistaExplorar(params) {
   };
   const pintar = async () => {
     const lista = filtrar();
-    $('#cuantos').textContent = lista.length ? plural(lista.length, 'lugar', 'lugares') : filtros.guardados ? 'Tocá el corazón de un lugar para guardarlo acá.' : 'No hay lugares con ese filtro.';
+    $('#cuantos').textContent = lista.length ? plural(lista.length, 'lugar', 'lugares') : filtros.guardados ? 'Tocá Favorito en un lugar y aparece acá.' : 'No hay lugares con ese filtro.';
     $('#ver-mapa').innerHTML = filtros.mapa ? 'Ver lista' : `${ico.viaje} Ver mapa`;
     $('#caja-mapa').hidden = !filtros.mapa;
     $('#grilla').hidden = filtros.mapa;
@@ -298,7 +270,7 @@ async function vistaPerfil(params = new URLSearchParams()) {
     ${g ? '<div class="mapa mapa-perfil" data-mapa id="mi-mapa"></div>' : ''}
     ${zonas.length ? `<div class="zonas-fui">${zonas.map(([n, a, b]) => `<div><b>${esc(n)}</b><span>${a} de ${b}</span><i style="--p:${Math.round((a / b) * 100)}%"></i></div>`).join('')}</div>
       <button class="btn" data-accion="contar">${ico.compartir} Compartir mi mapa</button>` : ''}
-    <section class="seccion"><h2>Lugares guardados</h2>${fav.length ? `<div class="fila-scroll carrusel">${fav.map((L) => `<a class="postal" href="#/lugar/${L.codigo}">${foto(L.fotos[0], '')}<b>${esc(L.titulo)}</b></a>`).join('')}</div>` : '<p class="chico">Tocá el corazón de un lugar para guardarlo acá.</p>'}</section>
+    <section class="seccion"><h2>Mis favoritos</h2>${fav.length ? `<div class="fila-scroll carrusel">${fav.map((L) => `<a class="postal" href="#/lugar/${L.codigo}">${foto(L.fotos[0], '')}<b>${esc(L.titulo)}</b></a>`).join('')}</div>` : '<p class="chico">Tocá Favorito en un lugar y aparece acá.</p>'}</section>
     <section class="seccion"><h2>Mis viajes</h2>
       ${viajes.length ? viajes.map((it) => `<button class="renglon" data-viaje="${it.id}"><span><b>${esc(it.nombre)}</b><span class="chico">${plural(it.lugares.length, 'parada', 'paradas')}${estado.viaje.id === it.id ? ', abierto ahora' : ''}</span></span>${ico.flecha}</button>`).join('')
       : '<p class="chico">Todavía no armaste ninguno. <a href="#/viaje">Empezar</a></p>'}
@@ -308,11 +280,10 @@ async function vistaPerfil(params = new URLSearchParams()) {
       ${nueva ? '' : '<label class="campo"><span>Contraseña actual</span><input name="actual" type="password" autocomplete="current-password"></label>'}
       <label class="campo"><span>Contraseña nueva (8 caracteres o más)</span><input name="nueva" type="password" autocomplete="new-password" minlength="8"></label>
       <p class="error" id="error-clave" hidden></p><button class="btn">Guardar contraseña</button><p class="chico">Entraste como ${esc(u.email)}</p></form>
-    ${bloqueInstalar()}
+    ${renglonInstalar()}
     <button class="btn" data-accion="borrar-offline">Borrar lo guardado sin señal</button>
     <button class="btn" data-accion="salir">Cerrar sesión</button>
   </div>`;
-  activarInstalar();
   if (g) mapaChico($app.querySelector('#mi-mapa'), (m) => { m.pintar({ visitados: fui }); m.encuadrar([]); });
   $app.querySelector('[data-accion=contar]')?.addEventListener('click', () => compartir('Mi mapa', `Fui a ${fui.length} de ${g.lugares.length} lugares para recorrer Argentina.`, `${location.origin}/?o=c`));
   $app.querySelector('#cambiar-clave').addEventListener('submit', async (e) => {
