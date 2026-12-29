@@ -9,20 +9,20 @@ const creditos = JSON.parse(fs.readFileSync(path.join(__dirname, 'creditos.json'
 // Primera página de todas las guías: quién la hace y por qué es gratis. Es el lugar para cambiar el texto.
 const presentacion = (de, n) => `<section class="page interior hola"><style>
   .hola{display:flex;flex-direction:column}
-  .hola .foto{position:absolute;left:0;top:0;width:100%;height:54mm;object-fit:cover;object-position:50% 90%}
-  .hola .cuerpo{position:absolute;left:16mm;right:16mm;top:63mm;color:#2a312c;font:300 9.6pt/1.6 Inter,sans-serif}
-  .hola h2{font:600 22pt/1.1 Montserrat,sans-serif;color:#052e13;margin:0 0 5mm;letter-spacing:-.02em}
-  .hola p{margin:0 0 3.4mm}.hola p b{font-weight:500}
-  .hola .ig{position:absolute;left:16mm;right:16mm;bottom:12mm;display:flex;align-items:center;gap:9mm;border-top:.25mm solid #d8d5c9;padding-top:6mm}
-  .hola .ig img{height:16mm;width:auto}.hola .ig a{color:#052e13;text-decoration:none}.hola p a{color:#052e13}
+  .hola .cuerpo{position:absolute;left:24mm;right:24mm;top:21mm;color:#2a312c;font:300 9.4pt/1.7 Inter,sans-serif}
+  .hola h2{font:600 18pt/1.2 Montserrat,sans-serif;color:#052e13;margin:0 0 8mm;letter-spacing:-.02em}
+  .hola p{margin:0 0 4.6mm;text-wrap:pretty}.hola p b{font-weight:500}
+  .hola .ig{position:absolute;left:24mm;right:24mm;bottom:13mm;display:flex;align-items:center;gap:8mm;white-space:nowrap;border-top:.25mm solid #d8d5c9;padding-top:6mm}
+  .hola .ig img{height:14mm;width:auto}.hola .ig a{color:#052e13;text-decoration:none}.hola p a{color:#052e13}
   .hola .ig span{display:block;font:300 8.6pt/1.5 Inter,sans-serif;color:#59635b}.hola .ig b{display:block;font:500 10.4pt/1.35 Inter,sans-serif}
-  </style><img class="foto" src="img/portada.jpg" alt="">
+  </style>
   <div class="cuerpo"><h2>Hola, soy Alejandro</h2>
   <p>La fotografía siempre fue mi excusa para viajar. Es mi hobby, sobre todo la de paisaje, y me fue llevando a la ruta, a la montaña y a meterme bien adentro en los lugares del país. Me gusta manejar, parar y quedarme mirando. Es mi manera de conectar con la naturaleza.</p>
   <p>Viajando empecé a querer más libertad, para quedarme en cada lugar el tiempo que hiciera falta. Por eso hice mi propia camper, y después decidí alquilarla. Así nació <b>Terra Campers</b>, un alquiler de casas rodantes.</p>
   <p>Pensando en quienes la iban a alquilar, me di cuenta de que faltaba algo. Muchas veces el problema es no saber a dónde ir, o no conocer el lugar. Por eso armé esta guía, que tiene ${n} lugares ${de.startsWith('el ') ? `del <b>${de.slice(3)}` : `de <b>${de}`}</b>. Es parte de un libro con <b>154 lugares de la Argentina</b> que voy a ir publicando de a poco. Si no querés esperar, en la aplicación ya los podés explorar todos, gratis: <a href="https://www.terracampers.com.ar"><b>www.terracampers.com.ar</b></a>. Sirve igual si vas en auto.</p>
   <p>Acá reuní mis consejos, lo que fui aprendiendo en los viajes y mucha información que recopilé, también de lugares que todavía me falta conocer. Por eso es tan importante que <b>la construyamos entre todos</b>. Si conocés un lugar, si algo cambió o si falta un dato, buscalo en la aplicación y dejá tu comentario en su ficha. Cada aporte la hace mejor, y <b>siempre va a ser gratis</b>.</p>
-  <p>Las otras partes las voy a ir publicando en los próximos días en <b>Instagram</b>. Seguinos ahí para verlas y contanos a dónde fuiste. Espero que te sirva y que la disfrutes. Gracias, y buen viaje.</p></div>
+  <p>Las otras partes las voy a ir publicando en los próximos días en <b>Instagram</b>. Seguinos ahí para verlas y contanos a dónde fuiste. Espero que te sirva y que la disfrutes.</p>
+  <p>Gracias, y buen viaje.</p></div>
   <div class="ig"><a href="https://www.instagram.com/terracampers"><img src="marca/logo-verde.png" alt="Terra Campers en Instagram"></a>
   <a href="https://www.instagram.com/terracampers"><span>Seguinos en Instagram</span><b>@terracampers</b></a>
   <a href="https://www.terracampers.com.ar"><span>Organizá tu viaje o reservá</span><b>www.terracampers.com.ar</b></a></div></section>`;
@@ -166,6 +166,8 @@ document.querySelectorAll('.creditos .cred li').forEach((li, k) => { if (!fotos[
         const t = pg.querySelector('.tab').getBoundingClientRect(); const x = pg.querySelector('.tab span').getBoundingClientRect();
         if (x.top < t.top + mm || x.bottom > t.bottom - mm) mal.push(`etiqueta ${pg.querySelector('.kick b').textContent}`);
       }
+      const hola = document.querySelector('.hola');
+      if (hola.querySelector('.ig').getBoundingClientRect().top - hola.querySelector('.cuerpo').getBoundingClientRect().bottom < 9 * mm) mal.push('la carta queda pegada al pie');
       const rc = document.querySelector('.reco'); const lim = rc.querySelector('.foot').getBoundingClientRect();
       if ([...rc.querySelectorAll('.lista li')].some((e) => { const q = e.getBoundingClientRect(); return q.right > lim.right + 1 || q.bottom > lim.top; })) mal.push('la lista del recorrido no entra');
       return mal;
