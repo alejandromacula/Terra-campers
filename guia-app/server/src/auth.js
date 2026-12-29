@@ -99,7 +99,8 @@ export const requiereRol = (...roles) => (req, res, next) => {
 const intentos = new Map();
 export function limitar(maximo, minutos) {
   return (req, res, next) => {
-    const clave = `${req.ip}:${req.path}`;
+    // Con baseUrl: varias rutas terminan en "/" y si no compartirían la cuenta.
+    const clave = `${req.ip}:${req.method}:${req.baseUrl}${req.path}`;
     const ahora = Date.now();
     const lista = (intentos.get(clave) || []).filter((t) => ahora - t < minutos * 60e3);
     if (lista.length >= maximo) return res.status(429).json({ error: 'Demasiados intentos. Probá de nuevo en unos minutos.' });
