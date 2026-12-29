@@ -41,7 +41,7 @@ r.get('/:id.pdf', (req, res) => {
 
 r.get('/:id', (req, res) => res.json({ pdf: !!archivo(req.params.id) }));
 
-r.post('/:id', limitar(20, 15), async (req, res, next) => {
+r.post('/:id', limitar(100, 15), async (req, res, next) => {
   try {
     const { id } = req.params;
     const email = String(req.body.email || '').trim().toLowerCase();

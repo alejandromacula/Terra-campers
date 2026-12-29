@@ -14,14 +14,14 @@ export async function vistaGuia(id, { $app, esc, foto, ico }) {
   try { ({ pdf } = await api(`/guias/${id}`)); } catch { /* sin señal */ }
   $app.innerHTML = `<div class="pantalla angosta">
     <img class="guia-foto" src="/img/${g.foto}.webp" alt="">
-    <div class="titulo"><h1>${esc(g.nombre)}</h1><p class="bajada">${esc(g.texto)}</p></div>
+    <div class="titulo"><h1>Guía de viaje: ${esc(g.nombre)}</h1><p class="bajada">${esc(g.texto)}</p></div>
     ${pdf ? `<form class="caja-mail" id="pedir" novalidate>
       <label class="campo"><span>Tu mail</span><input name="email" type="email" inputmode="email" autocomplete="email" required maxlength="190"></label>
       <p class="error" id="error" hidden></p>
       <button class="btn btn-cta ancho" type="submit">Descargar la guía</button>
       <p class="chico">PDF gratis, ${g.codigos.length} lugares.</p></form>`
     : `<a class="btn btn-cta ancho" href="#/explorar?zona=${g.zona}">Ver los lugares</a>`}
-    <section class="seccion"><h2>Lo que recorre</h2><div class="mapa mapa-chico" data-mapa id="mapa-guia"></div>
+    <section class="seccion"><h2>Los lugares de esta guía</h2><div class="mapa mapa-chico" data-mapa id="mapa-guia"></div>
       <div>${g.muestra.map((c) => estado.porCodigo[c]).map((L) => `<a class="renglon" href="#/lugar/${L.codigo}"><span><b>${esc(L.titulo)}</b><span class="chico">${esc(L.ubicacion.replaceAll(' · ', ', '))}</span></span>${ico.flecha}</a>`).join('')}</div>
       <p class="chico">y ${g.codigos.length - g.muestra.length} más</p></section>
     <div class="lista-datos">${g.trae.map(([i, t, s]) => `<div>${ico[i]}<div><b>${t}</b><span>${s}</span></div></div>`).join('')}</div>
@@ -57,7 +57,7 @@ function vistaLista(id, g, email, { $app, esc, foto, ico }) {
     ${email ? `<p class="chico">También te lo mandamos a ${esc(email)}. Abrí el mail y tocá el link: así sabemos que te llegó.</p>` : ''}
     <hr class="raya">
     <div class="titulo"><h2>¿Querés organizar tu viaje en la aplicación?</h2><p class="bajada">Mirá los lugares en el mapa y armá tus recorridos, gratis. Los podés guardar para cuando estés sin conexión.</p></div>
-    ${g.escapadas ? '<a class="btn btn-borde ancho" href="#/viaje">Organizar mi viaje</a>' : '<button class="btn btn-borde ancho" id="cargar-viaje">Cargar este recorrido en el mapa</button>'}
+    ${g.escapadas ? '<a class="btn btn-borde ancho" href="#/viaje">Organizar mi viaje</a>' : '<button class="btn btn-borde ancho" id="cargar-viaje">Armar mi viaje con estos lugares</button>'}
     <a class="btn ancho" href="#/explorar?zona=${g.zona}">Ver los lugares</a>
   </div>`;
   // Pasa los lugares de la guía a Mi viaje. Si ya había uno armado, los suma sin borrar nada.

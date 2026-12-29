@@ -5,7 +5,7 @@ Web que se instala en el teléfono como app ("Agregar a inicio"). Se usa sin cue
 - **Explorar** (`#/explorar`): 154 lugares por zona, buscador, mapa y un lugar al azar.
 - **Ficha de cada lugar** (`#/lugar/AUS-06`): historia, qué hacer, senderos y consejos en carruseles, apartado para casa rodante, mapas, lugares cercanos con kilómetros por ruta y comentarios de la gente (se publican al aprobarlos en el panel).
 - **Mi viaje** (`#/viaje`): se marca la salida en el mapa y se suman lugares cercanos. Funciona sin cuenta; para guardarlo o verlo sin señal hay que registrarse.
-- **Landings de guías** (`#/guia/lagos`): piden el mail y entregan el PDF. Una por guía.
+- **Landings de guías** (`#/guia/siete-lagos`): piden el mail y entregan el PDF. Una por guía.
 - **Reservar** (`#/reservar`): se piden las fechas con nombre, WhatsApp y mail, sin cuenta. Los datos del contrato se completan después, con un link personal.
 - **Recorrido guiado** la primera vez que se abre. Se repite desde Perfil.
 - **Administración** (`#/admin`): reservas y contratos en PDF (solo se bajan desde acá), disponibilidad, seguro, datos y precios, estadísticas, comentarios, usuarios y mail.

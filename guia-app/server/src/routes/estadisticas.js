@@ -19,7 +19,7 @@ export function borrarViejos() {
 
 // ---------- lo que manda la app ----------
 export const eventos = Router();
-eventos.post('/', limitar(600, 15), envolver(async (req, res) => {
+eventos.post('/', limitar(5000, 15), envolver(async (req, res) => {
   res.status(204).end(); // nunca frena a quien usa la app
   const { visitante, sesion, origen, instalada, eventos: lista } = req.body || {};
   const ua = req.get('user-agent') || '';

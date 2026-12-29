@@ -7,7 +7,7 @@ const sharp = require('../../guia-app/node_modules/sharp');
 
 const creditos = JSON.parse(fs.readFileSync(path.join(__dirname, 'creditos.json'), 'utf8'));
 // Primera página de todas las guías: quién la hace y por qué es gratis. Es el lugar para cambiar el texto.
-const presentacion = (titulo, n) => `<section class="page interior hola"><style>
+const presentacion = (de, n) => `<section class="page interior hola"><style>
   .hola{display:flex;flex-direction:column}
   .hola .foto{position:absolute;left:0;top:0;width:100%;height:54mm;object-fit:cover;object-position:50% 90%}
   .hola .cuerpo{position:absolute;left:16mm;right:16mm;top:63mm;color:#2a312c;font:300 9.6pt/1.6 Inter,sans-serif}
@@ -20,7 +20,7 @@ const presentacion = (titulo, n) => `<section class="page interior hola"><style>
   <div class="cuerpo"><h2>Hola, soy Alejandro</h2>
   <p>La fotografía siempre fue mi excusa para viajar. Es mi hobby, sobre todo la de paisaje, y me fue llevando a la ruta, a la montaña y a meterme bien adentro en los lugares del país. Me gusta manejar, parar y quedarme mirando. Es mi manera de conectar con la naturaleza.</p>
   <p>Viajando empecé a querer más libertad, para quedarme en cada lugar el tiempo que hiciera falta. Por eso hice mi propia camper, y después decidí alquilarla. Así nació <b>Terra Campers</b>, un alquiler de casas rodantes.</p>
-  <p>Pensando en quienes la iban a alquilar, me di cuenta de que faltaba algo. Muchas veces el problema es no saber a dónde ir, o no conocer el lugar. Por eso armé esta guía, que tiene ${n} lugares de <b>${titulo}</b>. Es parte de un libro con <b>154 lugares de la Argentina</b> que voy a ir publicando de a poco. Si no querés esperar, en la aplicación ya los podés explorar todos, gratis: <a href="https://www.terracampers.com.ar"><b>www.terracampers.com.ar</b></a>. Sirve igual si vas en auto.</p>
+  <p>Pensando en quienes la iban a alquilar, me di cuenta de que faltaba algo. Muchas veces el problema es no saber a dónde ir, o no conocer el lugar. Por eso armé esta guía, que tiene ${n} lugares ${de.startsWith('el ') ? `del <b>${de.slice(3)}` : `de <b>${de}`}</b>. Es parte de un libro con <b>154 lugares de la Argentina</b> que voy a ir publicando de a poco. Si no querés esperar, en la aplicación ya los podés explorar todos, gratis: <a href="https://www.terracampers.com.ar"><b>www.terracampers.com.ar</b></a>. Sirve igual si vas en auto.</p>
   <p>Acá reuní mis consejos, lo que fui aprendiendo en los viajes y mucha información que recopilé, también de lugares que todavía me falta conocer. Por eso es tan importante que <b>la construyamos entre todos</b>. Si conocés un lugar, si algo cambió o si falta un dato, buscalo en la aplicación y dejá tu comentario en su ficha. Cada aporte la hace mejor, y <b>siempre va a ser gratis</b>.</p>
   <p>Las otras partes las voy a ir publicando en los próximos días en <b>Instagram</b>. Seguinos ahí para verlas y contanos a dónde fuiste. Espero que te sirva y que la disfrutes. Gracias, y buen viaje.</p></div>
   <div class="ig"><a href="https://www.instagram.com/terracampers"><img src="marca/logo-verde.png" alt="Terra Campers en Instagram"></a>
@@ -46,35 +46,55 @@ function mapaRecorrido(D, g, W, H) {
   const cerca = (l) => l.some((p) => { const [x, y] = P(p).map(Number); return x > -W && x < 2 * W && y > -H && y < 2 * H; });
   const forma = (l, cierra) => l.filter(cerca).map((q) => `M${q.map((p) => P(p).join(' ')).join('L')}${cierra ? 'Z' : ''}`).join('');
   const lin = (l) => l.map((x) => D.leerLinea(x, 1e3));
-  // Las paradas que caen casi en el mismo lugar se separan un poco para que se lean los números.
-  const pts = c.map((p) => P(p).map(Number));
-  for (let v = 0; v < 60; v++) for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) { const dx = pts[j][0] - pts[i][0]; const dy = pts[j][1] - pts[i][1]; const d = Math.hypot(dx, dy) || 0.01; if (d < 6.2) { const m = (6.2 - d) / 2; const ux = d < 0.05 ? 1 : dx / d; const uy = d < 0.05 ? 0 : dy / d; pts[i][0] -= ux * m; pts[i][1] -= uy * m; pts[j][0] += ux * m; pts[j][1] += uy * m; } }
+  // Cada lugar va con un punto en su posición real. Los números que se pisan se corren y quedan unidos al punto con una línea.
+  const real = c.map((p) => P(p).map(Number));
+  const L = 'ABCDEFGH';
+  const marcas = g.escapadas
+    ? g.escapadas.map(([, l], k) => { const q = l.map((n) => real[n - 1]); return { t: L[k], o: q.reduce((a, b) => [a[0] + b[0] / q.length, a[1] + b[1] / q.length], [0, 0]) }; })
+    : real.map((o, k) => ({ t: String(k + 1), o }));
+  const [R, SEP] = [2.5, 5.4];
+  const pts = marcas.map((m) => [...m.o]);
+  const puntos = g.escapadas ? real : [];
+  for (let v = 0; v < 400; v++) {
+    for (let a = 0; a < pts.length; a++) {
+      if (v < 300) { pts[a][0] += (marcas[a].o[0] - pts[a][0]) * 0.03; pts[a][1] += (marcas[a].o[1] - pts[a][1]) * 0.03; }
+      const aparta = (q, min, parte) => { const dx = pts[a][0] - q[0]; const dy = pts[a][1] - q[1]; const d = Math.hypot(dx, dy); if (d >= min) return; const [ux, uy] = d < 0.05 ? [Math.cos(a), Math.sin(a)] : [dx / d, dy / d]; pts[a][0] += ux * (min - d) * parte; pts[a][1] += uy * (min - d) * parte; if (parte < 1) { q[0] -= ux * (min - d) * parte; q[1] -= uy * (min - d) * parte; } };
+      for (let b = a + 1; b < pts.length; b++) aparta(pts[b], SEP, 0.5);
+      for (const q of puntos) aparta([...q], R + 1, 1);
+      pts[a][0] = Math.min(W - 4, Math.max(4, pts[a][0])); pts[a][1] = Math.min(H - 4, Math.max(4, pts[a][1]));
+    }
+  }
+  const grupos = g.escapadas ? g.escapadas.map(([, l]) => l.map((n) => real[n - 1])) : [];
+  const guiaLinea = (o, p) => (Math.hypot(o[0] - p[0], o[1] - p[1]) > 1.2 ? `<path d="M${o[0]} ${o[1]}L${p[0]} ${p[1]}" stroke="#1a0b03" stroke-width=".25"/>` : '');
   return `<svg viewBox="0 0 ${W} ${H}" style="width:${W}mm;height:${H}mm;display:block"><rect width="${W}" height="${H}" fill="#d3e4e8"/>
     <path d="${forma(D.base.vecinos, 1)}" fill="#ebe8de"/><path d="${forma(D.base.provincias, 1)}" fill="#fbf9f3" stroke="#cfcabb" stroke-width=".18" stroke-dasharray="1.2 .7"/>
     <path d="${forma(lin(D.base.detalle.lagos), 1)}" fill="#bcd8e0"/><path d="${forma(lin(D.base.detalle.rios))}" fill="none" stroke="#bcd8e0" stroke-width=".35"/>
     <path d="${forma(lin(D.base.detalle.rutas))}" fill="none" stroke="#d6d0c0" stroke-width=".4"/>
     ${tramos.map((t) => `<path d="M${t.puntos.map((p) => P(p).join(' ')).join('L')}" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>`).join('')}
     ${tramos.map((t) => `<path d="M${t.puntos.map((p) => P(p).join(' ')).join('L')}" fill="none" stroke="#1f6b3a" stroke-width=".8" stroke-linejoin="round" stroke-linecap="round"/>`).join('')}
-    ${pts.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="2.9" fill="#f0702a" stroke="#fff" stroke-width=".5"/><text x="${x}" y="${y + 1.05}" text-anchor="middle" font-family="Inter" font-size="3" font-weight="600" fill="#1a0b03">${i + 1}</text>`).join('')}</svg>`;
+    ${grupos.map((q) => `<path d="M${q.map((p) => p.join(' ')).join('L')}" fill="none" stroke="#1f6b3a" stroke-width=".45" stroke-linejoin="round" opacity=".75"/>`).join('')}
+    ${pts.map((p, i) => guiaLinea(marcas[i].o, p)).join('')}
+    ${real.map(([x, y]) => `<circle cx="${x}" cy="${y}" r=".85" fill="#1f6b3a" stroke="#fff" stroke-width=".3"/>`).join('')}
+    ${pts.map(([x, y], i) => `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${R}" fill="#f0702a" stroke="#fff" stroke-width=".45"/><text x="${x.toFixed(2)}" y="${(y + 0.95).toFixed(2)}" text-anchor="middle" font-family="Inter" font-size="2.7" font-weight="600" fill="#1a0b03">${marcas[i].t}</text>`).join('')}</svg>`;
 }
 
 function recorrido(D, g) {
   const kms = g.escapadas ? [] : g.codigos.slice(1).map((x, i) => D.ruta(g.codigos[i], x).km);
   const total = kms.reduce((a, b) => a + b, 0);
-  const fila = (cod, sub) => `<li><i>${g.codigos.indexOf(cod) + 1}</i><div><b>${esc(LUGARES[cod].titulo)}</b><span>${sub}</span></div></li>`;
+  const fila = (cod, sub, nombre) => `<li>${g.escapadas ? '' : `<i>${g.codigos.indexOf(cod) + 1}</i>`}<div><b>${esc(nombre || LUGARES[cod].titulo)}</b><span>${sub}</span></div></li>`;
   const lista = g.escapadas
-    ? g.escapadas.map(([t, l]) => `<div class="esc"><h3>${esc(t)}</h3><ol>${l.map((n) => { const c = g.codigos[n - 1]; const L = LUGARES[c]; return fila(c, esc((L.datos.find(([k]) => /^Desde/.test(k)) || ['', ''])[1].replace(/~/g, '')) || esc(tiempoDe(L))); }).join('')}</ol></div>`).join('')
-    : `<ol>${g.codigos.map((c, i) => fila(c, [i ? (kms[i - 1] < 2 ? 'Sale del mismo pueblo' : `A ${nKm(kms[i - 1])} km`) : 'Punto de partida', tiempoDe(LUGARES[c])].filter(Boolean).map(esc).join(' · '))).join('')}</ol>`;
+    ? g.escapadas.map(([t, l], k) => `<div class="esc"><h3><i>${'ABCDEFGH'[k]}</i>${esc(t)}</h3><ol>${l.map((n) => { const c = g.codigos[n - 1]; const L = LUGARES[c]; const [k, v] = L.datos.find(([x]) => /^Desde/i.test(x)) || ['', '']; const km = v.replace(/~/g, '').split(' · ')[0]; return fila(c, esc(!v ? tiempoDe(L) : /CABA|Buenos Aires/i.test(k) ? km : `${km} ${k.toLowerCase().replace(/(^|\s)(?!desde|de |la |el )\S/g, (m) => m.toUpperCase())}`), L.titulo.split(/,| y /)[0]); }).join('')}</ol></div>`).join('')
+    : `<ol>${g.codigos.map((c, i) => fila(c, [tiempoDe(LUGARES[c]), i ? (kms[i - 1] < 2 ? `en el mismo pueblo que el ${i}` : `a ${nKm(kms[i - 1])} km del ${i}`) : ''].filter(Boolean).map(esc).join(' · ').replace(/^[ae]/, (m) => m.toUpperCase()))).join('')}</ol>`;
   return `<section class="page interior reco"><style>
   .reco h2{font:600 22pt/1.1 Montserrat,sans-serif;color:#052e13;margin:0;letter-spacing:-.02em}.reco .cuerpo{position:absolute;left:16mm;right:16mm;top:16mm}
   .reco .baj{font:300 9.6pt/1.55 Inter,sans-serif;color:#2a312c;margin:2.5mm 0 5mm}.reco .mapa{border-radius:3mm;overflow:hidden;border:.2mm solid #d8d5c9}
-  .reco ol{list-style:none;margin:0;padding:0}.reco .lista{margin-top:6mm;column-count:2;column-gap:9mm}.reco li{display:flex;gap:3mm;align-items:flex-start;padding:0 0 3.1mm;break-inside:avoid}
+  .reco .lista.tres{column-count:3;column-gap:6mm}.reco ol{list-style:none;margin:0;padding:0}.reco .lista{margin-top:6mm;column-count:2;column-gap:9mm}.reco li{display:flex;gap:3mm;align-items:flex-start;padding:0 0 3.1mm;break-inside:avoid}
   .reco li i{flex:none;width:5.6mm;height:5.6mm;border-radius:50%;background:#f0702a;color:#1a0b03;font:600 7.4pt/5.6mm Inter,sans-serif;text-align:center;font-style:normal}
   .reco li b{display:block;font:500 9.4pt/1.3 Inter,sans-serif;color:#1b211d}.reco li span{font:300 8.2pt/1.4 Inter,sans-serif;color:#59635b}
-  .reco .esc{break-inside:avoid;padding-bottom:2mm}.reco .esc h3{font:600 8.6pt/1.3 Montserrat,sans-serif;color:#1f6b3a;margin:0 0 1.8mm}.reco .esc li{padding-bottom:1.5mm}.reco .esc li b{font-size:8.6pt}.reco .esc li span{font-size:7.6pt}.reco .esc li i{width:4.8mm;height:4.8mm;line-height:4.8mm;font-size:6.6pt}
-  </style><div class="cuerpo"><h2>${g.escapadas ? 'Cómo recorrerlos' : 'Cómo hacer este viaje'}</h2>
-  <p class="baj">${g.escapadas ? 'Están agrupados por cercanía: cada grupo es una escapada de uno a tres días.' : `${esc(g.texto)} Son unos ${nKm(total)} km por ruta, en este orden o al revés.`}</p>
-  <div class="mapa">${mapaRecorrido(D, g, 138, g.escapadas ? 84 : 100)}</div><div class="lista">${lista}</div></div>
+  .reco .esc{break-inside:avoid;padding-bottom:2mm}.reco .esc h3{font:600 8.6pt/1.3 Montserrat,sans-serif;color:#1f6b3a;margin:0 0 1.8mm}.reco .esc h3 i{display:inline-block;width:4.8mm;height:4.8mm;border-radius:50%;background:#f0702a;color:#1a0b03;font:600 7pt/4.8mm Inter,sans-serif;text-align:center;margin-right:1.8mm}.reco .esc li{padding:0 0 1.5mm 6.6mm}.reco .esc li b{font-size:8.6pt}.reco .esc li span{font-size:7.6pt}
+  </style><div class="cuerpo"><h2>Qué lugares hay</h2>
+  <p class="baj">${g.escapadas ? 'Están agrupados por zona, para que elijas los que te queden mejor. Los kilómetros son desde la ciudad de Buenos Aires, salvo donde dice otra cosa.' : `${esc(g.texto)} De punta a punta son unos ${nKm(total)} km por ruta. No hace falta hacerlo entero: elegí los que más te gusten.${g.nota ? ` ${esc(g.nota)}` : ''}`}</p>
+  <div class="mapa">${mapaRecorrido(D, g, 138, g.escapadas ? 70 : g.codigos.length > 13 ? 82 : 100)}</div><div class="lista${g.escapadas ? ' tres' : ''}">${lista}</div></div>
   <footer class="foot"><span class="brand"><b>Terra</b> <i>Campers</i></span><span class="folio">Kilómetros aproximados · Mapa: IGN y Natural Earth</span></footer></section>`;
 }
 
@@ -108,7 +128,7 @@ function recorrido(D, g) {
       const cred = document.querySelector('.creditos');
       const pags = Object.fromEntries([...document.querySelectorAll('.page')].map((x) => [x.querySelector('.head .kick b')?.textContent.trim().replace(' ', '-'), x]));
       cs.forEach((c) => cred.before(pags[c]));
-      document.querySelector('.portada h1').textContent = t;
+      const h1 = document.querySelector('.portada h1'); h1.style.textWrap = 'balance'; h1.textContent = t.replace('7 Lagos', '7\u00a0Lagos').replace('Fitz Roy', 'Fitz\u00a0Roy').replace('Los Alerces', 'Los\u00a0Alerces').replace('El Bolsón', 'El\u00a0Bolsón').replace('Perito Moreno', 'Perito\u00a0Moreno').replace(' y ', ' y\u00a0'); h1.insertAdjacentHTML('afterbegin', '<span style="display:block;font-weight:500;font-size:.52em;line-height:1.3;margin-bottom:2.5mm;text-transform:none;letter-spacing:0">Guía de viaje:</span>');
       document.querySelector('.portada .sub').textContent = 'Terra Campers';
       document.querySelector('.portada-pie').textContent = `${q} lugares · historia, qué hacer y dónde dormir si vas en casa rodante`;
 document.querySelectorAll('.creditos .cred li').forEach((li, k) => { if (!fotos[k]) li.remove(); });
@@ -118,8 +138,21 @@ document.querySelectorAll('.creditos .cred li').forEach((li, k) => { if (!fotos[
       document.title = `${t} · Terra Campers`;
       document.querySelectorAll('img').forEach((i) => { i.loading = 'eager'; });
       return q;
-    }, { titulo, codigos, hola: presentacion(titulo, codigos.length) + recorrido(D, g), fotos: creditos.map((c) => codigos.some((x) => c.img.startsWith(`${x}-`))) });
-    await p.waitForLoadState('networkidle');
+    }, { titulo, codigos, hola: presentacion(g.de || titulo, codigos.length) + recorrido(D, g), fotos: creditos.map((c) => codigos.some((x) => c.img.startsWith(`${x}-`))) });
+    // Las tarjetas cuya foto todavía no existe (hoy, solo AUS-22-balsa) no van al PDF.
+    const nombres = fs.readdirSync(path.join(__dirname, 'img'));
+    const quitadas = await p.evaluate((hay) => [...document.querySelectorAll('.fila .card')].filter((c) => { const m = c.innerHTML.match(/img\/([\w-]+\.jpg)/); if (!m || hay.includes(m[1])) return false; const f = c.closest('.fila'); c.remove(); if (f.querySelectorAll('.card').length === 2) f.classList.add('n2'); return true; }).length, nombres);
+    if (quitadas) console.log(`  ${id}: ${quitadas} tarjeta sin foto, no se incluyó`);
+    // Se espera foto por foto: las de fondo no avisan cuando terminan y una guía puede salir sin ellas.
+    const { fotos: nf, faltan } = await p.evaluate(async () => {
+      const urls = new Set([...document.images].map((i) => i.src));
+      for (const e of document.querySelectorAll('.page *')) { const m = getComputedStyle(e).backgroundImage.match(/url\("([^"]+)"\)/); if (m) urls.add(m[1]); }
+      const faltan = [];
+      window.fotosCargadas = await Promise.all([...urls].map((u) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => { faltan.push(u.slice(-60)); ok(); }; i.src = u; })));
+      for (const f of ['300 10pt Inter', '400 10pt Inter', '600 10pt Montserrat']) if (!(await document.fonts.load(f)).length) faltan.push(`letra ${f}`);
+      return { fotos: urls.size, faltan };
+    });
+    if (faltan.length) throw new Error(`${id}: no cargó ${faltan.join(', ')}`);
     await p.evaluate(() => Promise.all([document.fonts.ready, ...[...document.images].map((i) => i.decode().catch(() => {}))]));
     // Si el texto queda pegado al pie, el contenido sube un poco sobre la foto hasta dejar 4,5 mm libres.
     const justas = await p.evaluate(() => {
@@ -133,6 +166,8 @@ document.querySelectorAll('.creditos .cred li').forEach((li, k) => { if (!fotos[
         const t = pg.querySelector('.tab').getBoundingClientRect(); const x = pg.querySelector('.tab span').getBoundingClientRect();
         if (x.top < t.top + mm || x.bottom > t.bottom - mm) mal.push(`etiqueta ${pg.querySelector('.kick b').textContent}`);
       }
+      const rc = document.querySelector('.reco'); const lim = rc.querySelector('.foot').getBoundingClientRect();
+      if ([...rc.querySelectorAll('.lista li')].some((e) => { const q = e.getBoundingClientRect(); return q.right > lim.right + 1 || q.bottom > lim.top; })) mal.push('la lista del recorrido no entra');
       return mal;
     });
     if (justas.length) console.log('  REVISAR:', justas.join(', '));
