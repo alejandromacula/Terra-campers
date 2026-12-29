@@ -1,4 +1,6 @@
 // Guardar lugares para usar sin señal: la guía (texto) y las fotos de cada lugar en la caché del teléfono.
+import { sinRecargar } from './version.js';
+
 const CACHE = 'tc-offline';
 export const soportado = 'caches' in window;
 
@@ -16,7 +18,8 @@ export async function cuantosGuardados(lugares) {
 }
 
 // Descarga los lugares de a una foto por vez y avisa el avance (0 a 1).
-export async function descargar(lugares, alAvanzar = () => {}) {
+export const descargar = (lugares, alAvanzar) => sinRecargar(() => bajar(lugares, alAvanzar));
+async function bajar(lugares, alAvanzar = () => {}) {
   if (!soportado) throw new Error('Este navegador no permite guardar para usar sin señal.');
   try { await navigator.storage?.persist?.(); } catch { /* opcional */ }
   const c = await caches.open(CACHE);

@@ -121,7 +121,7 @@ Las tablas se crean solas al arrancar.
 
 Si cambian textos o fotos de la guía, volvé a correr `armar-datos.mjs`: solo procesa las fotos nuevas o modificadas.
 
-Si cambia algo de `public/`, subí `VERSION` en `public/sw.js` para que los teléfonos tomen la versión nueva.
+La versión de la app se calcula sola al arrancar, a partir de los archivos de `public/`. Cada vez que alguien abre la app o vuelve a ella, se compara con la del servidor y se recarga si hay una nueva (`public/js/version.js`). Después de cambiar algo de `public/` alcanza con reiniciar el servidor.
 
 ### Versión de MySQL
 

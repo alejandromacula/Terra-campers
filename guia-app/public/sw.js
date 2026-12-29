@@ -1,13 +1,14 @@
 // Service worker: la app abre sin señal y muestra lo que se descargó.
-const VERSION = 'tc-app-v8';
-const APP = ['/', '/index.html', '/css/app.css', '/js/app.js', '/js/api.js', '/js/estado.js', '/js/offline.js', '/js/iconos.js', '/js/alquileres.js', '/js/calendario.js', '/js/viaje.js', '/js/mapa.js', '/js/guias.js', '/js/guias-datos.js', '/js/lugar.js', '/js/cuenta.js', '/js/recorrido.js', '/js/recomendar.js', '/js/salidas.js', '/js/instalar.js', '/js/medir.js', '/js/estadisticas.js', '/js/fotos.js',
+// El servidor reemplaza __VERSION__ por la versión de los archivos (server/src/version.js): se renueva solo en cada actualización.
+const VERSION = 'tc-app-__VERSION__';
+const APP = ['/', '/index.html', '/css/app.css', '/js/app.js', '/js/api.js', '/js/estado.js', '/js/offline.js', '/js/iconos.js', '/js/alquileres.js', '/js/calendario.js', '/js/viaje.js', '/js/mapa.js', '/js/guias.js', '/js/guias-datos.js', '/js/lugar.js', '/js/cuenta.js', '/js/recorrido.js', '/js/recomendar.js', '/js/salidas.js', '/js/instalar.js', '/js/medir.js', '/js/version.js', '/js/estadisticas.js', '/js/fotos.js',
   '/mapa/argentina.json', '/mapa/lugares.json', '/mapa/ciudades.json', '/mapa/detalle.json', '/mapa/red.json', '/extra/lugares.json', '/extra/senderos.json', '/extra/planos.json', '/extra/ver.json', '/vendor/leaflet/leaflet.js', '/vendor/leaflet/leaflet.css',
   '/manifest.webmanifest', '/marca/logo-verde.png', '/icons/blanco-192.png', '/img/portada.webp'];
 const RECIENTES = 'tc-recientes'; // fotos vistas hace poco (con tope)
 const TOPE = 300;
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(APP)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(APP.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -75,6 +76,9 @@ self.addEventListener('fetch', (e) => {
     const red = fetch(request).then((r) => { if (r.ok) c.put(request, r.clone()); return r; });
     const guardada = await c.match(request);
     if (!guardada) return red;
-    return Promise.race([red.catch(() => guardada), new Promise((ok) => { setTimeout(() => ok(guardada), 3000); })]);
+    let lista = false;
+    // La página sabe así que usa un archivo guardado, que puede ser de la versión anterior.
+    const avisar = async (id) => { if (!lista) (await self.clients.get(id))?.postMessage('archivo-guardado'); };
+    return Promise.race([red.catch(() => guardada), new Promise((ok) => { setTimeout(() => { ok(guardada); avisar(e.clientId); }, 3000); })]).finally(() => { lista = true; });
   })());
 });

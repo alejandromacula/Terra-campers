@@ -1,4 +1,5 @@
 // Terra Campers. Router por hash y pantallas.
+import { alCambiarDePantalla, mantenerAlDia } from './version.js';
 import { api } from './api.js';
 import { ico } from './iconos.js';
 import {
@@ -476,6 +477,7 @@ document.addEventListener('click', (e) => { if (e.target.closest('a[href*="insta
 
 let ultimaSeccion = null;
 window.addEventListener('hashchange', () => {
+  if (alCambiarDePantalla()) return;
   limpiarDireccion();
   const s = leerRuta().partes[0];
   enrutar().then(() => { if (s !== ultimaSeccion && s !== 'lugar') window.scrollTo(0, 0); ultimaSeccion = s; });
@@ -510,6 +512,4 @@ async function iniciar() {
 }
 iniciar();
 
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
-}
+mantenerAlDia();

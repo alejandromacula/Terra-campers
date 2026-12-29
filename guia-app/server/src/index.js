@@ -4,6 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
+import { calcularVersion } from './version.js';
 import { migrar } from './db.js';
 import { ordenarVisitas } from './visitas.js';
 import { cargarUsuario, prepararAdmins } from './auth.js';
@@ -21,6 +22,13 @@ import { panel as rutasAlquiler, publicas as rutasDatos, pedidos as rutasPedidos
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'public');
 const app = express();
+const version = calcularVersion(raiz);
+// Archivos que llevan la versión escrita adentro.
+const conVersion = (archivo, tipo) => {
+  const t = fs.readFileSync(path.join(raiz, archivo), 'utf8').replaceAll('__VERSION__', version);
+  return (_req, res) => { res.set('Cache-Control', 'no-cache'); res.type(tipo).send(t); };
+};
+const inicio = conVersion('index.html', 'html');
 app.set('trust proxy', 1); // detrás de un proxy inverso (nginx, Traefik, Caddy)
 app.disable('x-powered-by');
 
@@ -37,6 +45,7 @@ app.use(express.json({ limit: '50kb' }));
 app.use(cookieParser());
 app.use(cargarUsuario);
 
+app.get('/api/version', (_req, res) => { res.set('Cache-Control', 'no-store'); res.json({ version }); });
 app.get('/api/salud', (_req, res) => res.json({ ok: true }));
 app.use('/api/auth', rutasAuth);
 app.use('/api/guias', rutasGuias);
@@ -58,13 +67,15 @@ app.get('/data/guia.json', (_req, res) => {
 });
 
 app.use('/img', express.static(path.join(raiz, 'img'), { maxAge: '30d', immutable: true }));
+app.get(['/', '/index.html'], inicio);
+app.get('/sw.js', conVersion('sw.js', 'js'));
 app.use(express.static(raiz, {
   setHeaders(res, archivo) {
     if (archivo.endsWith('sw.js') || archivo.endsWith('.html') || archivo.endsWith('.webmanifest')) res.set('Cache-Control', 'no-cache');
   },
 }));
 app.use('/api', (_req, res) => res.status(404).json({ error: 'No existe.' }));
-app.get('*', (_req, res) => res.sendFile(path.join(raiz, 'index.html')));
+app.get('*', inicio);
 
 app.use((err, _req, res, _next) => {
   if (err instanceof ErrorDatos) return res.status(err.estado).json({ error: err.message });
