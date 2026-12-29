@@ -483,3 +483,4 @@ dialog.hoja[open]{animation:sube .28s cubic-bezier(.2,.8,.2,1)}@keyframes sube{f
 .corazon.con-texto{width:auto;display:flex;align-items:center;gap:6px;padding:0 14px 0 11px;font-size:14px;font-weight:600}.corazon.con-texto[aria-pressed=true]{color:var(--verde)}.corazon.con-texto[aria-pressed=true] svg,.btn[data-corazon][aria-pressed=true] svg{color:var(--naranja);fill:var(--naranja)}
 .btn[data-corazon] svg{width:19px;height:19px}.acciones-ficha [data-corazon]{grid-column:1/-1}
 @media (min-width:900px){.acciones-ficha{grid-template-columns:1fr 1fr}.acciones-ficha .btn-grande,.acciones-ficha [data-corazon]{grid-column:auto}}
+.sin-mias{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;font-weight:500}

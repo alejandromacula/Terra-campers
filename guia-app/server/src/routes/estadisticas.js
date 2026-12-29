@@ -17,6 +17,10 @@ export function borrarViejos() {
   pool.query('DELETE FROM visitas WHERE inicio < UTC_TIMESTAMP() - INTERVAL ? MONTH', [MESES_GUARDADOS]).catch((e) => console.error('estadísticas:', e.message));
 }
 
+// Desde que alguien del equipo entra con su cuenta, ese navegador queda marcado y no cuenta, tampoco lo que hizo antes.
+const marcarInterno = (visitante) => pool.query('INSERT IGNORE INTO internos (visitante, creado_en) VALUES (?, UTC_TIMESTAMP())', [visitante]);
+export const INTERNOS = '(SELECT visitante FROM internos)';
+
 // ---------- lo que manda la app ----------
 export const eventos = Router();
 eventos.post('/', limitar(5000, 15), envolver(async (req, res) => {
@@ -25,12 +29,12 @@ eventos.post('/', limitar(5000, 15), envolver(async (req, res) => {
   const ua = req.get('user-agent') || '';
   if (!ID.test(visitante) || !ID.test(sesion) || !Array.isArray(lista) || !lista.length) return;
   if (/bot|crawl|spider|preview|headless|lighthouse/i.test(ua)) return;
-  if (['admin', 'operador'].includes(req.usuario?.rol)) return;
   const filas = lista.slice(0, 40).filter((e) => e && TIPOS.has(e.tipo) && PANTALLAS.has(e.pantalla || ''))
     .map((e) => [sesion, e.tipo, e.pantalla || '', texto(e.detalle, 60), entero(e.segundos, 3600), entero(e.scroll, 100)]);
   if (!filas.length) return;
   const aparato = /iPhone|iPad|iPod/.test(ua) ? 'iphone' : /Android/.test(ua) ? 'android' : /Windows|Macintosh|X11|CrOS/.test(ua) ? 'compu' : 'otro';
   try {
+    if (['admin', 'operador'].includes(req.usuario?.rol)) await marcarInterno(visitante);
     await pool.query(`INSERT INTO visitas (id, visitante, usuario_id, origen, dispositivo, instalada, inicio, fin)
       VALUES (?,?,?,?,?,?, UTC_TIMESTAMP(), UTC_TIMESTAMP())
       ON DUPLICATE KEY UPDATE fin = UTC_TIMESTAMP(), usuario_id = COALESCE(VALUES(usuario_id), usuario_id)`,
@@ -45,23 +49,36 @@ estadisticas.use(requiereRol('admin'), (_req, res, next) => { res.set('Cache-Con
 
 const num = (x) => (x === null || x === undefined ? 0 : Number(x));
 
-// Condición de fechas y, si se eligió, de origen. Siempre sobre la tabla visitas con alias v.
-const filtro = (desde, hasta, origen) => ({ sql: `v.inicio >= ? AND v.inicio < ?${origen ? ' AND v.origen = ?' : ''}`, p: origen ? [desde, hasta, origen] : [desde, hasta] });
+// Condición de fechas, de origen si se eligió, y sin las visitas del equipo salvo que se pidan. Siempre sobre la tabla visitas con alias v.
+const filtro = (desde, hasta, origen, mias) => ({ sql: `v.inicio >= ? AND v.inicio < ?${origen ? ' AND v.origen = ?' : ''}${mias ? '' : ` AND v.visitante NOT IN ${INTERNOS}`}`, p: origen ? [desde, hasta, origen] : [desde, hasta] });
 
-async function totales(desde, hasta, origen) {
-  const f = filtro(desde, hasta, origen);
+// Cuentas creadas para probar desde un navegador del equipo.
+const PROPIOS = `(SELECT usuario_id FROM visitas WHERE usuario_id IS NOT NULL AND visitante IN ${INTERNOS})`;
+async function totales(desde, hasta, origen, mias) {
+  const f = filtro(desde, hasta, origen, mias);
   const [v, e, u, r] = await Promise.all([
     uno(`SELECT COUNT(*) visitas, COUNT(DISTINCT v.visitante) visitantes FROM visitas v WHERE ${f.sql}`, f.p),
     uno(`SELECT SUM(e.segundos) segundos, SUM(e.tipo = 'pantalla') vistas, SUM(e.tipo = 'pantalla' AND e.pantalla = 'lugar') lugares,
       SUM(e.tipo = 'guia_mail') mails, SUM(e.tipo = 'guia_pdf') pdf, SUM(e.tipo = 'registro') registros, SUM(e.tipo = 'reserva') reservas FROM eventos e JOIN visitas v ON v.id = e.visita_id WHERE ${f.sql}`, f.p),
-    origen ? null : uno("SELECT COUNT(*) n FROM usuarios WHERE rol = 'viajero' AND clave_hash IS NOT NULL AND creado_en >= ? AND creado_en < ?", [desde, hasta]),
-    origen ? null : uno('SELECT COUNT(*) n FROM reservas WHERE creado_en >= ? AND creado_en < ?', [desde, hasta]),
+    origen ? null : uno("SELECT COUNT(*) n FROM usuarios WHERE rol = 'viajero' AND clave_hash IS NOT NULL AND creado_en >= ? AND creado_en < ?" + (mias ? '' : ` AND id NOT IN ${PROPIOS}`), [desde, hasta]),
+    origen ? null : uno('SELECT COUNT(*) n FROM reservas WHERE creado_en >= ? AND creado_en < ?' + (mias ? '' : ` AND (usuario_id IS NULL OR usuario_id NOT IN ${PROPIOS})`), [desde, hasta]),
   ]);
   const visitas = num(v.visitas);
   return {
     visitas, visitantes: num(v.visitantes), segundos: visitas ? num(e.segundos) / visitas : 0, vistas: visitas ? num(e.vistas) / visitas : 0, lugares: visitas ? num(e.lugares) / visitas : 0,
     mails: num(e.mails), pdf: num(e.pdf), registros: num(origen ? e.registros : u.n), reservas: num(origen ? e.reservas : r.n),
   };
+}
+
+// Pares "de este lugar a este otro" más repetidos. Las filas vienen en el orden en que pasaron.
+function pasosEntre(l) {
+  const ultimo = new Map(); const n = new Map();
+  for (const { visita, detalle } of l) {
+    const a = ultimo.get(visita);
+    if (a && a !== detalle) n.set(`${a}>${detalle}`, (n.get(`${a}>${detalle}`) || 0) + 1);
+    ultimo.set(visita, detalle);
+  }
+  return [...n].map(([clave, x]) => ({ clave, n: x })).sort((a, b) => b.n - a.n).slice(0, 12);
 }
 
 const DIA = 86400e3;
@@ -91,15 +108,18 @@ async function periodo(q) {
 }
 
 estadisticas.get('/', envolver(async (req, res) => {
+  // El navegador desde el que se mira el panel es del equipo.
+  if (ID.test(req.query.yo || '')) await marcarInterno(req.query.yo);
+  const mias = req.query.mias === '1';
   const { desde, hasta, antes: previo, ...per } = await periodo(req.query);
   const origen = texto(req.query.origen, 60).toLowerCase();
-  const f = filtro(desde, hasta, origen);
+  const f = filtro(desde, hasta, origen, mias);
   const p = f.p;
   const filas = async (sql, params = p) => (await pool.query(sql, params))[0].map((x) => Object.fromEntries(Object.entries(x).map(([k, y]) => [k, typeof y === 'string' && /^-?\d+(\.\d+)?$/.test(y) && !['clave', 'nombre', 'email'].includes(k) ? Number(y) : y])));
   const DE = `FROM eventos e JOIN visitas v ON v.id = e.visita_id WHERE ${f.sql}`;
   const local = `DATE_SUB(v.inicio, INTERVAL ${HORA_AR} HOUR)`;
   const [ahora, antes, porDia, nuevos, embudo, lugares, seguidos, pantallas, salidas, origenes, aparatos, horas, guias, busquedas, vacias, recorrido, visitas, todosOrigenes, enlaces, mails] = await Promise.all([
-    totales(desde, hasta, origen), previo ? totales(previo[0], previo[1], origen) : null,
+    totales(desde, hasta, origen, mias), previo ? totales(previo[0], previo[1], origen, mias) : null,
     filas(`SELECT DATE_FORMAT(${local}, '${per.tipo === 'dia' ? '%H' : '%Y-%m-%d'}') clave, COUNT(*) visitas FROM visitas v WHERE ${f.sql} GROUP BY clave ORDER BY clave`),
     uno(`SELECT COUNT(*) total, SUM(primera >= ?) nuevos, SUM(n > 1) vuelven FROM (SELECT x.visitante, MIN(x.inicio) primera, SUM(x.inicio >= ? AND x.inicio < ?) n FROM visitas x
       WHERE x.visitante IN (SELECT v.visitante FROM visitas v WHERE ${f.sql}) GROUP BY x.visitante) t`, [desde, desde, hasta, ...p]),
@@ -109,8 +129,8 @@ estadisticas.get('/', envolver(async (req, res) => {
     filas(`SELECT e.detalle clave, SUM(e.tipo = 'pantalla') vistas, COUNT(DISTINCT v.visitante) visitantes, SUM(e.segundos) / NULLIF(SUM(e.tipo = 'pantalla'), 0) segundos,
       AVG(IF(e.tipo = 'pantalla', e.scroll, NULL)) scroll ${DE} AND e.pantalla = 'lugar' AND e.tipo IN ('pantalla','sigue') GROUP BY e.detalle ORDER BY vistas DESC, segundos DESC LIMIT 154`),
     // Desde qué lugar pasan a cuál, dentro de la misma visita.
-    filas(`SELECT CONCAT(a, '>', b) clave, COUNT(*) n FROM (SELECT e.detalle b, LAG(e.detalle) OVER (PARTITION BY e.visita_id ORDER BY e.id) a ${DE} AND e.tipo = 'pantalla' AND e.pantalla = 'lugar') t
-      WHERE a IS NOT NULL AND a <> b GROUP BY a, b ORDER BY n DESC LIMIT 12`),
+    // Se cuenta acá y no en la consulta: el servidor usa MySQL 5.7, que no tiene funciones de ventana (LAG).
+    pool.query(`SELECT e.visita_id visita, e.detalle ${DE} AND e.tipo = 'pantalla' AND e.pantalla = 'lugar' ORDER BY e.id DESC LIMIT 50000`, p).then(([l]) => pasosEntre(l.reverse())),
     filas(`SELECT e.pantalla clave, SUM(e.tipo = 'pantalla') vistas, SUM(e.segundos) / NULLIF(SUM(e.tipo = 'pantalla'), 0) segundos, AVG(IF(e.tipo = 'pantalla', e.scroll, NULL)) scroll ${DE} AND e.tipo IN ('pantalla','sigue') GROUP BY e.pantalla ORDER BY vistas DESC`),
     filas(`SELECT e.pantalla clave, COUNT(*) n FROM eventos e JOIN (SELECT MAX(e.id) id ${DE} AND e.tipo = 'pantalla' GROUP BY e.visita_id) u ON u.id = e.id GROUP BY e.pantalla ORDER BY n DESC`),
     filas(`SELECT v.origen clave, COUNT(*) visitas, COUNT(DISTINCT v.visitante) visitantes, AVG(COALESCE(t.s, 0)) segundos, COALESCE(SUM(t.m), 0) mails, COALESCE(SUM(t.r), 0) registros, COALESCE(SUM(t.p), 0) reservas FROM visitas v
@@ -128,7 +148,7 @@ estadisticas.get('/', envolver(async (req, res) => {
     filas('SELECT v.origen clave, COUNT(*) n FROM visitas v GROUP BY v.origen ORDER BY n DESC LIMIT 60', []),
     filas('SELECT codigo clave, nombre FROM enlaces', []),
     filas(`SELECT g.id, u.email, g.guia, g.origen, g.mail_enviado, g.pedido_en, g.confirmado_en, TIMESTAMPDIFF(SECOND, g.pedido_en, g.confirmado_en) tardo FROM pedidos_guia g JOIN usuarios u ON u.id = g.usuario_id
-      WHERE g.pedido_en >= ? AND g.pedido_en < ?${origen ? ' AND g.origen = ?' : ''} ORDER BY g.pedido_en DESC LIMIT 2000`),
+      WHERE g.pedido_en >= ? AND g.pedido_en < ?${origen ? ' AND g.origen = ?' : ''}${mias ? '' : ` AND u.rol = 'viajero' AND (g.visitante IS NULL OR g.visitante NOT IN ${INTERNOS}) AND u.id NOT IN ${PROPIOS}`} ORDER BY g.pedido_en DESC LIMIT 2000`),
   ]);
   const [marcas] = await pool.query(`SELECT e.detalle clave, SUM(e.tipo = 'guardar') guardados, SUM(e.tipo = 'sumar') sumados, SUM(e.tipo = 'fui') fueron ${DE} AND e.tipo IN ('guardar','sumar','fui') GROUP BY e.detalle`, p);
   const m = Object.fromEntries(marcas.map((x) => [x.clave, x]));
@@ -143,7 +163,7 @@ estadisticas.get('/', envolver(async (req, res) => {
   const confirmacion = { pedidos: mails.length, enviados: mails.filter((x) => x.mail_enviado).length, confirmados: conf.length, mitad: conf.length ? conf[Math.floor((conf.length - 1) / 2)] : null };
   const numeros = (o) => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, num(x)]));
   res.json({
-    periodo: per, origen, nombres: Object.fromEntries(enlaces.map((x) => [`g:${x.clave}`, x.nombre])), todos_origenes: todosOrigenes, confirmacion, mails: mails.slice(0, 100), ahora, antes, serie, gente: numeros(nuevos), embudo: numeros(embudo), seguidos, pantallas, salidas, origenes, aparatos, horas, guias, busquedas, vacias, recorrido, visitas,
+    periodo: per, origen, mias, nombres: Object.fromEntries(enlaces.map((x) => [`g:${x.clave}`, x.nombre])), todos_origenes: todosOrigenes, confirmacion, mails: mails.slice(0, 100), ahora, antes, serie, gente: numeros(nuevos), embudo: numeros(embudo), seguidos, pantallas, salidas, origenes, aparatos, horas, guias, busquedas, vacias, recorrido, visitas,
     lugares: lugares.map((x) => ({ ...x, guardados: num(m[x.clave]?.guardados), sumados: num(m[x.clave]?.sumados), fueron: num(m[x.clave]?.fueron) })),
   });
 }));

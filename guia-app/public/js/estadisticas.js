@@ -1,4 +1,5 @@
 // Panel: estadísticas de uso.
+import { visitante } from './medir.js';
 import { api } from './api.js';
 import { estado, cargarGuia } from './estado.js';
 import { ico } from './iconos.js';
@@ -21,6 +22,7 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
   let tipo = ['dia', 'semana', 'mes', 'todo'].includes(params.get('periodo')) ? params.get('periodo') : 'mes';
   let fecha = params.get('fecha') || '';
   let origen = params.get('origen_filtro') || '';
+  let mias = false; // incluir las visitas de quien administra
   let orden = 'vistas';
   await cargarGuia().catch(() => {});
   const lugar = (c) => estado.porCodigo[c]?.titulo || c;
@@ -28,7 +30,8 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
   $app.innerHTML = `<div class="pantalla"><div class="titulo"><h1>Estadísticas</h1></div>${solapas('estadisticas')}
     <div class="filtros-est"><div class="segmentos" role="group" aria-label="Período">${[['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes'], ['todo', 'Histórico']].map(([d, t]) => `<button data-periodo="${d}" aria-pressed="${d === tipo}">${t}</button>`).join('')}</div>
       <div class="pasa-fecha"><button class="btn btn-chico" data-mueve="-1" aria-label="Período anterior">${ico.volver}</button><label><b id="que-fecha"></b><input type="date" id="fecha" aria-label="Elegir fecha"></label><button class="btn btn-chico" data-mueve="1" aria-label="Período siguiente">${ico.flecha}</button></div>
-      <label class="campo"><span>Origen</span><select id="origen"><option value="">Todos</option></select></label></div>
+      <label class="campo"><span>Origen</span><select id="origen"><option value="">Todos</option></select></label>
+      <label class="interruptor sin-mias"><span>Sin contar mis visitas</span><input type="checkbox" role="switch" id="sin-mias" checked></label></div>
     <div id="est" class="est"><p class="chico">Cargando…</p></div>
     <section class="panel" id="enlaces"></section></div>`;
   const $e = $app.querySelector('#est');
@@ -151,7 +154,7 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
       ${recorrido()}</div>
       ${caja('Últimas visitas', 'Con nombre solo si entraron con su cuenta. Tocá una para ver qué hizo', d.visitas.length ? `<div id="ultimas">${d.visitas.map((x, i) => `<button class="renglon" ${i > 14 ? 'hidden' : ''} data-visita="${esc(x.id)}" aria-expanded="false"><span><b>${esc(x.nombre || x.email || 'Sin cuenta')}</b><span class="chico">${new Date(x.inicio).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires' })}, ${APARATO[x.dispositivo]}, desde ${esc(deDonde(x.origen))}${x.numero > 1 ? `, visita n.º ${x.numero}` : ''}</span></span>
         <span class="chico der">${tiempo(x.segundos)}<br>${n0(x.lugares)} ${x.lugares === 1 ? 'lugar' : 'lugares'}</span></button><div class="pasos-visita" hidden></div>`).join('')}</div>${d.visitas.length > 15 ? '<button class="btn btn-chico" data-mas-visitas>Ver más</button>' : ''}` : vacio, 'ancha')}
-      <p class="chico">Se mide con un número al azar guardado en cada teléfono, sin la dirección IP ni servicios de terceros. Tus propias visitas como administrador no cuentan. Los datos se borran a los 24 meses.</p>`;
+      <p class="chico">Se mide con un número al azar guardado en cada teléfono, sin la dirección IP ni servicios de terceros. No cuenta ningún teléfono o computadora donde hayas entrado con tu cuenta de administrador, ni siquiera sin la sesión abierta. Los datos se borran a los 24 meses.</p>`;
   };
 
   const nombrePeriodo = () => {
@@ -163,7 +166,7 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
   };
   const cargar = async () => {
     $e.classList.add('espera');
-    const q = new URLSearchParams({ periodo: tipo, ...(fecha ? { fecha } : {}), ...(origen ? { origen } : {}) });
+    const q = new URLSearchParams({ periodo: tipo, ...(fecha ? { fecha } : {}), ...(origen ? { origen } : {}), ...(mias ? { mias: 1 } : {}), yo: visitante });
     try {
       const x = await api(`/estadisticas?${q}`);
       if (!$e.isConnected) return;
@@ -188,6 +191,8 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
   $app.querySelectorAll('[data-mueve]').forEach((b) => b.addEventListener('click', () => { fecha = mover(tipo, fecha, Number(b.dataset.mueve)); cargar(); }));
   $app.querySelector('#fecha').addEventListener('change', (ev) => { if (ev.target.value) { fecha = ev.target.value; cargar(); } });
   $app.querySelector('#origen').addEventListener('change', (ev) => { origen = ev.target.value; cargar(); });
+
+  $app.querySelector('#sin-mias').addEventListener('change', (ev) => { mias = !ev.target.checked; cargar(); });
 
   // ---- links para publicaciones
   const $l = $app.querySelector('#enlaces');

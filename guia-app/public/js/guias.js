@@ -4,7 +4,7 @@ import { renglonInstalar } from './instalar.js';
 import { GUIAS } from './guias-datos.js';
 import { agregarVarios, estado, usarViaje } from './estado.js';
 import { cargarRed, mapaChico } from './mapa.js';
-import { medir, origenActual } from './medir.js';
+import { medir, origenActual, visitante } from './medir.js';
 
 export { GUIAS };
 
@@ -44,7 +44,7 @@ export async function vistaGuia(id, { $app, esc, foto, ico }) {
     const email = new FormData(form).get('email').trim();
     $err.hidden = true; btn.disabled = true;
     try {
-      const { mail } = await api(`/guias/${id}`, { metodo: 'POST', cuerpo: { email, origen: origenActual() } });
+      const { mail } = await api(`/guias/${id}`, { metodo: 'POST', cuerpo: { email, origen: origenActual(), visitante } });
       medir('guia_mail', id);
       vistaLista(id, g, mail ? email : '', { $app, esc, foto, ico });
     } catch (er) { $err.textContent = er.message; $err.hidden = false; btn.disabled = false; }

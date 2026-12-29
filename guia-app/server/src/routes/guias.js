@@ -53,8 +53,8 @@ r.post('/:id', limitar(100, 15), async (req, res, next) => {
     const mail = await hayMail();
     const token = aleatorio();
     const u = await uno('SELECT id FROM usuarios WHERE email = ?', [email]);
-    const [p] = await pool.query('INSERT INTO pedidos_guia (usuario_id, guia, token_hash, origen, pedido_en) VALUES (?,?,?,?, UTC_TIMESTAMP())',
-      [u.id, id, sha256(token), String(req.body.origen || '').trim().slice(0, 60) || 'directo']);
+    const [p] = await pool.query('INSERT INTO pedidos_guia (usuario_id, guia, token_hash, origen, visitante, pedido_en) VALUES (?,?,?,?,?, UTC_TIMESTAMP())',
+      [u.id, id, sha256(token), String(req.body.origen || '').trim().slice(0, 60) || 'directo', /^[0-9a-f-]{32,36}$/i.test(req.body.visitante) ? req.body.visitante : null]);
     if (mail) mandar(mailGuia(email, { id, nombre: GUIAS[id].nombre, token }).then(() => pool.query('UPDATE pedidos_guia SET mail_enviado = 1 WHERE id = ?', [p.insertId])));
     res.json({ ok: true, mail });
   } catch (e) { next(e); }

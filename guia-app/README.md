@@ -118,3 +118,7 @@ Las tablas se crean solas al arrancar.
 Si cambian textos o fotos de la guía, volvé a correr `armar-datos.mjs`: solo procesa las fotos nuevas o modificadas.
 
 Si cambia algo de `public/`, subí `VERSION` en `public/sw.js` para que los teléfonos tomen la versión nueva.
+
+### Versión de MySQL
+
+El servidor usa **MySQL 5.7**: las consultas no pueden usar funciones de ventana (`OVER`), `WITH` ni `LATERAL`. Probar los cambios contra `mysql:5.7`, no solo contra versiones nuevas.

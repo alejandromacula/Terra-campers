@@ -85,6 +85,12 @@ const ESQUEMA = [
     FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL,
     INDEX (inicio), INDEX (visitante, inicio)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  // Teléfonos y computadoras de quien administra: sus visitas no entran en las estadísticas, ni siquiera sin la sesión abierta.
+  `CREATE TABLE IF NOT EXISTS internos (
+    visitante CHAR(36) PRIMARY KEY,
+    creado_en DATETIME NOT NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
   `CREATE TABLE IF NOT EXISTS eventos (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     visita_id CHAR(36) NOT NULL,
@@ -187,6 +193,7 @@ const ESQUEMA = [
 
 // Columnas que se agregaron después a tablas que ya existían.
 const COLUMNAS_NUEVAS = [
+  ['pedidos_guia', 'visitante', 'CHAR(36) NULL'],
   ['usuarios', 'clave_hash', 'VARCHAR(200) NULL'],
   // Último uso de la app con la sesión abierta (ultimo_login solo cambia al iniciar sesión).
   ['usuarios', 'ultima_actividad', 'DATETIME NULL'],

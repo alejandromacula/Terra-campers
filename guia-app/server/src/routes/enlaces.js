@@ -21,7 +21,7 @@ r.get('/:codigo/destino', limitar(200, 15), envolver(async (req, res) => {
 r.use(requiereRol('admin'), (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 r.get('/', envolver(async (_req, res) => {
   const [l] = await pool.query(`SELECT e.codigo, e.nombre, e.destino, e.creado_en, COUNT(v.id) visitas, COUNT(DISTINCT v.visitante) personas FROM enlaces e
-    LEFT JOIN visitas v ON v.origen = CONVERT(CONCAT('g:', e.codigo) USING utf8mb4) COLLATE utf8mb4_unicode_ci GROUP BY e.codigo, e.nombre, e.destino, e.creado_en ORDER BY e.creado_en DESC, e.codigo`);
+    LEFT JOIN visitas v ON v.origen = CONVERT(CONCAT('g:', e.codigo) USING utf8mb4) COLLATE utf8mb4_unicode_ci AND v.visitante NOT IN (SELECT visitante FROM internos) GROUP BY e.codigo, e.nombre, e.destino, e.creado_en ORDER BY e.creado_en DESC, e.codigo`);
   res.json({ base: `${config.baseUrl}/g/`, enlaces: l });
 }));
 r.post('/', envolver(async (req, res) => {

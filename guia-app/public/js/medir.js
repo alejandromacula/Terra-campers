@@ -1,10 +1,10 @@
 // Medición propia de uso, para las estadísticas del panel. Guarda qué pantallas se ven, cuánto tiempo y hasta dónde
-// se bajó. No usa servicios de terceros ni guarda la dirección IP. No mide a quien administra.
-import { estado } from './estado.js';
+// se bajó. No usa servicios de terceros ni guarda la dirección IP. Las visitas de
+// quien administra se marcan en el servidor y no se cuentan.
 
 const id = () => (crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join(''));
 const guardado = (caja, k, crear) => { try { return caja.getItem(k) || (caja.setItem(k, crear()), caja.getItem(k)); } catch { return crear(); } };
-const visitante = guardado(localStorage, 'tc-visitante', id);
+export const visitante = guardado(localStorage, 'tc-visitante', id);
 let sesion = null;
 let cola = [];
 let pantalla = null;
@@ -41,11 +41,9 @@ function origen() {
   try { const h = new URL(document.referrer).hostname.replace(/^(www|l|m|lm)\./, ''); if (h && h !== location.hostname.replace(/^www\./, '')) return h.slice(0, 60); } catch { /* entrada directa */ }
   return 'directo';
 }
-const mide = () => !['admin', 'operador'].includes(estado.usuario?.rol);
 const alto = () => { const e = document.documentElement; const max = e.scrollHeight - innerHeight; return max < 40 ? 100 : Math.min(100, Math.round((scrollY / max) * 100)); };
 
 export function medir(tipo, detalle = '', mas = {}) {
-  if (!mide()) return;
   cola.push({ tipo, detalle: String(detalle).slice(0, 60), pantalla: pantalla?.nombre || '', ...mas });
   if (cola.length >= 15) enviar();
 }
