@@ -5,7 +5,7 @@ Web que se instala en el teléfono como app ("Agregar a inicio"). Se usa sin cue
 - **Explorar** (`#/explorar`): 154 lugares por zona, buscador, mapa y un lugar al azar.
 - **Ficha de cada lugar** (`#/lugar/AUS-06`): historia, qué hacer, senderos y consejos en carruseles, apartado para casa rodante, mapas, lugares cercanos con kilómetros por ruta y comentarios de la gente (se publican al aprobarlos en el panel).
 - **Mi viaje** (`#/viaje`): se marca la salida en el mapa y se suman lugares cercanos. Funciona sin cuenta; para guardarlo o verlo sin señal hay que registrarse.
-- **Landings de guías** (`#/guia/siete-lagos`): piden el mail y entregan el PDF. Una por guía.
+- **Landings de guías** (`#/guia/lagos`): piden el mail y entregan el PDF. Una por guía.
 - **Reservar** (`#/reservar`): se piden las fechas con nombre, WhatsApp y mail, sin cuenta. Los datos del contrato se completan después, con un link personal.
 - **Recorrido guiado** la primera vez que se abre. Se repite desde Perfil.
 - **Administración** (`#/admin`): reservas y contratos en PDF (solo se bajan desde acá), disponibilidad, seguro, datos y precios, estadísticas, comentarios, usuarios y mail.
@@ -84,9 +84,13 @@ La base vive en el volumen `mysql` y no se borra al actualizar.
 docker compose exec db sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" guia' > backup-$(date +%F).sql
 ```
 
+### Fotos de la gente
+
+Se suben con los comentarios (hasta 5, achicadas en el teléfono y sin datos de ubicación) y se guardan en `guia-app/subidas/`. **Esa carpeta no va a GitHub: incluila en la copia de seguridad junto con la base.** Se ven solo en el panel hasta prender "Mostrar las fotos de la gente en la web" en Admin > Comentarios.
+
 ### Guías en PDF
 
-Los PDF van en `guia-app/guias/<id>.pdf`. Si falta uno, su landing muestra "Ver los lugares" en vez del formulario. Se arman con `node guia-camper-argentina/diseno/armar-guias.cjs [id ...]` (necesita Playwright y `npm install` en `guia-app/`). El texto de presentación está en ese archivo. Los `id` se repiten en `public/js/guias.js` y `server/src/routes/guias.js`.
+Los PDF van en `guia-app/guias/<id>.pdf`. Si falta uno, su landing muestra "Ver los lugares" en vez del formulario. Se arman con `node guia-camper-argentina/diseno/armar-guias.cjs [id ...]` (necesita Playwright y `npm install` en `guia-app/`). El texto de presentación está en ese archivo. Qué lugares lleva cada guía y en qué orden se define en `public/js/guias-datos.js`: cada una es un viaje que se puede hacer de corrido.
 
 ### Estadísticas
 

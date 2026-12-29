@@ -6,15 +6,11 @@ import { pool, uno } from '../db.js';
 import { aleatorio, limitar, sha256 } from '../auth.js';
 import { config } from '../config.js';
 import { hayMail, mandar, mailGuia } from '../mail.js';
+import { GUIAS } from '../../../public/js/guias-datos.js';
 
-// Mismos id que public/js/guias.js.
-const NOMBRES = {
-  pueblos: 'Pueblos de Buenos Aires', 'siete-lagos': 'Siete Lagos y Bariloche', comarca: 'El Bolsón, Esquel y Los Alerces', 'ruta-40': 'Patagonia por la Ruta 40', costa: 'La costa patagónica',
-  'tierra-del-fuego': 'Tierra del Fuego', norte: 'Salta y Jujuy', litoral: 'Iberá, misiones e Iguazú', cuyo: 'San Juan, La Rioja y Mendoza', cordoba: 'Sierras de Córdoba',
-};
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,180}\.[^\s@]{2,}$/;
 const archivo = (id) => {
-  if (!Object.hasOwn(NOMBRES, id)) return null;
+  if (!Object.hasOwn(GUIAS, id)) return null;
   const f = path.join(config.carpetaGuias, `${id}.pdf`);
   return fs.existsSync(f) ? f : null;
 };
@@ -59,7 +55,7 @@ r.post('/:id', limitar(20, 15), async (req, res, next) => {
     const u = await uno('SELECT id FROM usuarios WHERE email = ?', [email]);
     const [p] = await pool.query('INSERT INTO pedidos_guia (usuario_id, guia, token_hash, origen, pedido_en) VALUES (?,?,?,?, UTC_TIMESTAMP())',
       [u.id, id, sha256(token), String(req.body.origen || '').trim().slice(0, 60) || 'directo']);
-    if (mail) mandar(mailGuia(email, { id, nombre: NOMBRES[id], token }).then(() => pool.query('UPDATE pedidos_guia SET mail_enviado = 1 WHERE id = ?', [p.insertId])));
+    if (mail) mandar(mailGuia(email, { id, nombre: GUIAS[id].nombre, token }).then(() => pool.query('UPDATE pedidos_guia SET mail_enviado = 1 WHERE id = ?', [p.insertId])));
     res.json({ ok: true, mail });
   } catch (e) { next(e); }
 });
