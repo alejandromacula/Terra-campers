@@ -106,7 +106,11 @@ const ESQUEMA = [
 ];
 
 // Columnas que se agregaron después a tablas que ya existían.
-const COLUMNAS_NUEVAS = [['usuarios', 'clave_hash', 'VARCHAR(200) NULL']];
+const COLUMNAS_NUEVAS = [
+  ['usuarios', 'clave_hash', 'VARCHAR(200) NULL'],
+  // Último uso de la app con la sesión abierta (ultimo_login solo cambia al iniciar sesión).
+  ['usuarios', 'ultima_actividad', 'DATETIME NULL'],
+];
 
 export async function migrar() {
   // MySQL puede tardar en aceptar conexiones cuando el contenedor recién arranca.

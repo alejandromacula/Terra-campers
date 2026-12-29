@@ -254,3 +254,7 @@ fieldset.limpio:disabled{opacity:.65}
 .datos div>span:last-child{font-weight:600;text-align:right}
 .opcion{align-items:center;padding:12px 14px;border-radius:14px;border:1px solid var(--borde);background:rgba(255,255,255,.04);color:var(--texto);cursor:pointer}
 .pasos{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;line-height:1.5}
+/* Administrar una cuenta desde la tabla de usuarios */
+.tabla tr[data-detalle]>td{background:rgba(0,0,0,.18);padding:12px}
+.tabla tr[data-detalle] .panel{margin:0 0 12px;max-width:720px}
+.tabla tr[data-detalle] .panel:last-child{margin-bottom:0}

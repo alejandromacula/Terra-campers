@@ -595,6 +595,45 @@ async function vistaAdmin(params) {
     [r, lista] = await Promise.all([api('/admin/resumen'), api(`/admin/usuarios?q=${encodeURIComponent(q)}&pagina=${pagina}`)]);
   } catch (e) { $app.innerHTML = `<div class="pantalla"><p class="error">${esc(e.message)}</p></div>`; return; }
   const fecha = (f) => (f ? new Date(f).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
+  // Última conexión: la más reciente entre el inicio de sesión y el último uso de la app.
+  const ultima = (x) => [x.ultimo_login, x.ultima_actividad].filter(Boolean).map((f) => new Date(f)).sort((a, b) => b - a)[0];
+  const hace = (d) => {
+    if (!d) return 'Nunca';
+    const min = Math.round((Date.now() - d) / 60e3);
+    if (min < 10) return 'Ahora';
+    if (min < 60) return `Hace ${min} min`;
+    if (min < 1440) return `Hace ${Math.round(min / 60)} h`;
+    const dias = Math.round(min / 1440);
+    return dias < 60 ? `Hace ${plural(dias, 'día', 'días')}` : `Hace ${Math.round(dias / 30)} meses`;
+  };
+  const ROLES = ['viajero', 'operador', 'admin'];
+  const formEditar = (x) => `<form class="panel vidrio" data-editar="${x.id}">
+      <span class="eyebrow">Datos de la cuenta</span>
+      <div class="form-dos">
+        <label class="campo"><span>Nombre</span><input name="nombre" value="${esc(x.nombre)}" required maxlength="80"></label>
+        <label class="campo"><span>Apellido</span><input name="apellido" value="${esc(x.apellido)}" maxlength="80"></label>
+        <label class="campo"><span>Mail</span><input name="email" type="email" value="${esc(x.email)}" required maxlength="190"></label>
+        <label class="campo"><span>Rol</span><select name="rol">${ROLES.map((rol) => `<option ${x.rol === rol ? 'selected' : ''}>${rol}</option>`).join('')}</select></label>
+      </div>
+      <label class="check"><input type="checkbox" name="email_confirmado" ${x.email_confirmado ? 'checked' : ''}><span>Mail confirmado</span></label>
+      <label class="check"><input type="checkbox" name="acepta_promos" ${x.acepta_promos ? 'checked' : ''}><span>Acepta promos</span></label>
+      <p class="error" hidden></p>
+      <button class="btn">Guardar datos</button>
+    </form>
+    <form class="panel vidrio" data-clave="${x.id}">
+      <span class="eyebrow">Contraseña</span>
+      <p class="chico">${x.tiene_clave ? 'Tiene contraseña.' : 'Todavía no tiene contraseña: no puede entrar hasta que le pongas una.'}
+        Al cambiarla se cierran sus sesiones abiertas${x.id === estado.usuario.id ? ' (la tuya actual sigue abierta)' : ''}.</p>
+      <label class="campo"><span>Contraseña nueva (mínimo 8 caracteres)</span><input name="clave" type="text" autocomplete="off" minlength="8" maxlength="200" required></label>
+      <p class="error" hidden></p>
+      <button class="btn">Poner contraseña</button>
+    </form>
+    ${x.id === estado.usuario.id ? '' : `<div class="panel vidrio"><span class="eyebrow">Sesiones y cuenta</span>
+      <p class="chico">${plural(Number(x.sesiones), 'sesión abierta', 'sesiones abiertas')} · alta ${fecha(x.creado_en)} · zona ${esc(x.region_interes || '—')} · origen ${esc(x.origen || '—')}</p>
+      <div class="fila-acciones">
+        <button class="btn btn-chico btn-borde" data-cerrar="${x.id}" ${Number(x.sesiones) ? '' : 'disabled'}>Cerrar sus sesiones</button>
+        <button class="btn btn-chico btn-borde" data-borrar="${x.id}">Borrar cuenta</button>
+      </div></div>`}`;
   $app.innerHTML = `<div class="pantalla">
     <div class="titulo"><span class="eyebrow">Administración</span><h1>Usuarios</h1></div>${alquileres.solapas('usuarios')}
     <div class="resumen resumen-5">
@@ -603,21 +642,56 @@ async function vistaAdmin(params) {
       <div><b>${r.activos7}</b><span>activos (7 días)</span></div></div>
     <form class="cabecera" id="buscar-admin"><label class="campo" style="flex:1"><span>Buscar por mail o nombre</span><input name="q" value="${esc(q)}"></label>
       <a class="btn btn-chico btn-borde" href="/api/admin/usuarios.csv" download>Exportar CSV</a></form>
-    <div class="tabla-caja"><table class="tabla"><thead><tr><th>Nombre</th><th>Mail</th><th>Confirmó</th><th>Promos</th><th>Zona</th><th>Origen</th><th>Último ingreso</th><th>Alta</th><th>Rol</th></tr></thead>
-      <tbody>${lista.usuarios.map((x) => `<tr><td>${esc(x.nombre)} ${esc(x.apellido)}</td><td>${esc(x.email)}</td>
+    <div class="tabla-caja"><table class="tabla"><thead><tr><th>Nombre</th><th>Mail</th><th>Rol</th><th>Última conexión</th><th>Confirmó</th><th>Contraseña</th><th>Alta</th><th></th></tr></thead>
+      <tbody>${lista.usuarios.map((x) => `<tr><td>${esc(x.nombre)} ${esc(x.apellido)}${x.id === estado.usuario.id ? ' <span class="estado">vos</span>' : ''}</td><td>${esc(x.email)}</td>
+        <td>${esc(x.rol)}</td>
+        <td title="${fecha(ultima(x))}">${hace(ultima(x))}<br><span class="chico">${fecha(ultima(x))}</span></td>
         <td>${x.email_confirmado ? '<span class="estado ok">Sí</span>' : '<span class="estado aviso">No</span>'}</td>
-        <td>${x.acepta_promos ? 'Sí' : 'No'}</td><td>${esc(x.region_interes || '—')}</td><td>${esc(x.origen || '—')}</td>
-        <td>${fecha(x.ultimo_login)}</td><td>${fecha(x.creado_en)}</td>
-        <td><select data-rol="${x.id}" aria-label="Rol de ${esc(x.email)}">${['viajero', 'operador', 'admin'].map((rol) => `<option ${x.rol === rol ? 'selected' : ''}>${rol}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>
+        <td>${x.tiene_clave ? 'Sí' : '<span class="estado aviso">Sin clave</span>'}</td>
+        <td>${fecha(x.creado_en)}</td>
+        <td><button class="btn btn-chico btn-borde" data-abrir="${x.id}">Administrar</button></td></tr>
+        <tr data-detalle="${x.id}" hidden><td colspan="8">${formEditar(x)}</td></tr>`).join('')}</tbody></table></div>
     <div class="cabecera">${pagina > 1 ? `<a class="btn btn-chico" href="#/admin/usuarios?q=${encodeURIComponent(q)}&pagina=${pagina - 1}">Anterior</a>` : '<span></span>'}
       ${lista.usuarios.length === 50 ? `<a class="btn btn-chico" href="#/admin/usuarios?q=${encodeURIComponent(q)}&pagina=${pagina + 1}">Siguiente</a>` : ''}</div>
   </div>`;
+  const recargar = () => vistaAdmin(params);
   $app.querySelector('#buscar-admin').addEventListener('submit', (e) => {
     e.preventDefault();
     ir(`/admin/usuarios?q=${encodeURIComponent(new FormData(e.target).get('q'))}`);
   });
-  $app.querySelectorAll('[data-rol]').forEach((s) => s.addEventListener('change', async () => {
-    try { await api(`/admin/usuarios/${s.dataset.rol}/rol`, { metodo: 'PUT', cuerpo: { rol: s.value } }); avisar('Rol actualizado'); } catch (e) { avisar(e.message); vistaAdmin(params); }
+  $app.querySelectorAll('[data-abrir]').forEach((b) => b.addEventListener('click', () => {
+    const fila = $app.querySelector(`[data-detalle="${b.dataset.abrir}"]`);
+    fila.hidden = !fila.hidden;
+    b.textContent = fila.hidden ? 'Administrar' : 'Cerrar';
+  }));
+  $app.querySelectorAll('[data-editar]').forEach((f) => f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(f));
+    d.email_confirmado = !!d.email_confirmado;
+    d.acepta_promos = !!d.acepta_promos;
+    try {
+      await api(`/admin/usuarios/${f.dataset.editar}`, { metodo: 'PUT', cuerpo: d });
+      avisar('Datos guardados');
+      if (Number(f.dataset.editar) === estado.usuario.id) await cargarUsuario();
+      recargar();
+    } catch (er) { mostrarError(f.querySelector('.error'), er.message); }
+  }));
+  $app.querySelectorAll('[data-clave]').forEach((f) => f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api(`/admin/usuarios/${f.dataset.clave}/clave`, { metodo: 'PUT', cuerpo: { clave: new FormData(f).get('clave') } });
+      avisar('Contraseña guardada');
+      recargar();
+    } catch (er) { mostrarError(f.querySelector('.error'), er.message); }
+  }));
+  $app.querySelectorAll('[data-cerrar]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('¿Cerrar todas las sesiones de esta cuenta? Va a tener que volver a entrar.')) return;
+    try { await api(`/admin/usuarios/${b.dataset.cerrar}/sesiones`, { metodo: 'DELETE' }); avisar('Sesiones cerradas'); recargar(); } catch (er) { avisar(er.message); }
+  }));
+  $app.querySelectorAll('[data-borrar]').forEach((b) => b.addEventListener('click', async () => {
+    const x = lista.usuarios.find((u) => String(u.id) === b.dataset.borrar);
+    if (!confirm(`¿Borrar la cuenta de ${x.email}? Se borran sus viajes guardados. Las reservas quedan. No se puede deshacer.`)) return;
+    try { await api(`/admin/usuarios/${x.id}`, { metodo: 'DELETE' }); avisar('Cuenta borrada'); recargar(); } catch (er) { avisar(er.message); }
   }));
 }
 

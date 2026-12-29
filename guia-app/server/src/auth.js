@@ -72,6 +72,12 @@ export async function cargarUsuario(req, _res, next) {
         `SELECT u.id, u.email, u.nombre, u.apellido, u.rol, u.email_confirmado, u.acepta_promos, u.region_interes
          FROM sesiones s JOIN usuarios u ON u.id = s.usuario_id
          WHERE s.id_hash = ? AND s.expira_en > UTC_TIMESTAMP()`, [sha256(id)]);
+      // Última conexión: se anota como mucho cada 5 minutos y nunca frena el pedido.
+      if (req.usuario) {
+        pool.query(`UPDATE usuarios SET ultima_actividad = UTC_TIMESTAMP() WHERE id = ?
+          AND (ultima_actividad IS NULL OR ultima_actividad < UTC_TIMESTAMP() - INTERVAL 5 MINUTE)`, [req.usuario.id])
+          .catch((e) => console.error('ultima_actividad:', e.message));
+      }
     }
     next();
   } catch (e) { next(e); }
