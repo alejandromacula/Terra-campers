@@ -95,11 +95,11 @@ function recorrido(D, g) {
   </style><div class="cuerpo"><h2>Qué lugares hay</h2>
   <p class="baj">${g.escapadas ? 'Están agrupados por zona, para que elijas los que te queden mejor. Los kilómetros son desde la ciudad de Buenos Aires, salvo donde dice otra cosa.' : `${esc(g.texto)} De punta a punta son unos ${nKm(total)} km por ruta. No hace falta hacerlo entero: elegí los que más te gusten.${g.nota ? ` ${esc(g.nota)}` : ''}`}</p>
   <div class="mapa">${mapaRecorrido(D, g, 138, g.escapadas ? 70 : g.codigos.length > 13 ? 82 : 100)}</div><div class="lista${g.escapadas ? ' tres' : ''}">${lista}</div></div>
-  <footer class="foot"><span class="brand"><b>Terra</b> <i>Campers</i></span><span class="folio">Kilómetros aproximados · Mapa: IGN y Natural Earth</span></footer></section>`;
+  <footer class="foot"><span class="brand"><b>Terra</b> <i>Campers</i></span><span class="folio">Km aproximados · Datos de 2026 · Mapa: IGN y Natural Earth</span></footer></section>`;
 }
 
-// Oscurece arriba y abajo de la foto de tapa para que se lean el título y el pie.
-const VELO = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="683" height="1024"><defs><linearGradient id="v" x1="0" y1="0" x2="0" y2="1">${[[0, '#080e12', 0.54], [0.32, '#080e12', 0.46], [0.5, '#080e12', 0.06], [0.6, '#000', 0], [0.82, '#000', 0], [1, '#0a0a08', 0.74]].map(([o, c, a]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join('')}</linearGradient></defs><rect width="683" height="1024" fill="url(#v)"/></svg>`);
+// Velo parejo sobre toda la foto de tapa, apenas más fuerte donde van el título y el pie.
+const VELO = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="683" height="1024"><defs><linearGradient id="v" x1="0" y1="0" x2="0" y2="1">${[[0, '#080e12', 0.5], [0.3, '#080e12', 0.44], [0.65, '#080e12', 0.26], [0.85, '#080e12', 0.34], [1, '#080e12', 0.6]].map(([o, c, a]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join('')}</linearGradient></defs><rect width="683" height="1024" fill="url(#v)"/></svg>`);
 
 (async () => {
   const D = await import('../../guia-app/scripts/distancias.mjs');
@@ -141,6 +141,7 @@ const VELO = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="683" he
       const nota = document.createElement('p'); nota.className = 'credit-ia'; nota.style.cssText = 'font-size:8pt;line-height:11.5pt';
       nota.textContent = 'Datos relevados en 2026: confirmá horarios y estado de los caminos antes de viajar.';
       document.querySelector('.creditos').append(nota);
+      if (!fotos.some(Boolean)) document.querySelector('.creditos').remove(); // sin fotos de otros autores no hay nada que acreditar
       document.querySelector('.portada-pie').textContent = `${q} lugares · historia, qué hacer y dónde dormir si vas en casa rodante`;
 document.querySelectorAll('.creditos .cred li').forEach((li, k) => { if (!fotos[k]) li.remove(); });
       document.querySelector('.portada').insertAdjacentHTML('afterend', hola);
