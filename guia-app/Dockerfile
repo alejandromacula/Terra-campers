@@ -24,6 +24,7 @@ COPY guia-app/server/src src
 COPY guia-app/server/plantilla plantilla
 COPY --from=datos /src/guia-app/public /app/public
 COPY guia-app/guias /app/guias
+RUN mkdir -p /app/subidas && chown node:node /app/subidas
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s CMD wget -qO- http://127.0.0.1:3000/api/salud >/dev/null || exit 1

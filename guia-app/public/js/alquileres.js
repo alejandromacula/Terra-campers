@@ -287,12 +287,15 @@ async function panelReserva(id) {
 
 // Comentarios de las fichas: se publican recién al aprobarlos.
 async function panelComentarios() {
-  const [{ comentarios }] = await Promise.all([api('/comentarios'), cargarGuia().catch(() => {})]);
+  const [{ comentarios, fotos_visibles: visibles }] = await Promise.all([api('/comentarios'), cargarGuia().catch(() => {})]);
   const E = { pendiente: ['Para aprobar', 'aviso'], publicado: ['Publicado', 'ok'], oculto: ['Oculto', ''] };
   const fila = (c) => `<article class="comentario"><div class="cabecera"><span><b>${esc(c.nombre || c.email)}</b> <span class="chico">${esc(c.email)}, ${new Date(c.creado_en).toLocaleDateString('es-AR')}</span></span><span class="estado ${E[c.estado][1]}">${E[c.estado][0]}</span></div>
     <a href="#/lugar/${esc(c.codigo)}">${esc(estado.porCodigo[c.codigo]?.titulo || c.codigo)}</a><p>${esc(c.texto)}</p>
+    ${c.fotos.length ? `<div class="fotos-elegidas fotos-panel">${c.fotos.map((f) => `<div class="${f.oculta ? 'oculta' : ''}"><a href="/api/comentarios/foto/${f.id}.jpg" target="_blank" rel="noopener"><img src="/api/comentarios/foto/${f.id}.jpg" alt="Foto del comentario" loading="lazy"></a><button type="button" class="btn-texto" data-foto="${f.id}" data-oculta="${f.oculta ? '' : '1'}">${f.oculta ? 'Mostrar' : 'No usar'}</button></div>`).join('')}</div>` : ''}
     <div class="fila-acciones">${c.estado === 'publicado' ? '' : `<button class="btn btn-chico btn-cta" data-estado="publicado" data-id="${c.id}">Publicar</button>`}${c.estado === 'oculto' ? '' : `<button class="btn btn-chico" data-estado="oculto" data-id="${c.id}">Ocultar</button>`}</div></article>`;
-  marco('comentarios', 'Comentarios', comentarios.length ? caja('', comentarios.map(fila).join('')) : '<p class="bajada">Todavía nadie comentó. Cuando alguien escriba en la ficha de un lugar, lo aprobás acá.</p>');
+  marco('comentarios', 'Comentarios', `<label class="panel interruptor"><span><b>Mostrar las fotos de la gente en la web</b><span class="chico">${visibles ? 'Se ven las fotos de los comentarios publicados.' : 'Apagado: las fotos se reciben, pero las ves solo vos.'}</span></span><input type="checkbox" role="switch" ${visibles ? 'checked' : ''}></label>` + (comentarios.length ? caja('', comentarios.map(fila).join('')) : '<p class="bajada">Todavía nadie comentó. Cuando alguien escriba en la ficha de un lugar, lo aprobás acá.</p>'));
+  $app.querySelector('[role=switch]').addEventListener('change', async (e) => { try { await api('/comentarios/ajustes', { metodo: 'PUT', cuerpo: { fotos_visibles: e.target.checked } }); } catch (er) { avisar(er.message); } await panelComentarios(); });
+  $app.querySelectorAll('[data-foto]').forEach((b) => b.addEventListener('click', () => trabajar(b, async () => { await api(`/comentarios/foto/${b.dataset.foto}`, { metodo: 'PUT', cuerpo: { oculta: !!b.dataset.oculta } }); await panelComentarios(); })));
   $app.querySelectorAll('[data-estado]').forEach((b) => b.addEventListener('click', () => trabajar(b, async () => {
     await api(`/comentarios/${b.dataset.id}`, { metodo: 'PUT', cuerpo: { estado: b.dataset.estado } });
     avisar(b.dataset.estado === 'publicado' ? 'Publicado' : 'Oculto');

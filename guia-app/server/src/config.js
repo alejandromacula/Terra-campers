@@ -28,6 +28,8 @@ export const config = {
   adminClave: env.ADMIN_CLAVE || '',
   // Datos iniciales privados (cuenta de administrador, locador, camioneta y póliza). Ver README.
   archivoInicial: env.ARCHIVO_INICIAL || new URL('../../privado/inicial.json', import.meta.url).pathname,
+  // Fotos que sube la gente con sus comentarios. Es una carpeta de datos: no va a GitHub y hay que incluirla en la copia de seguridad.
+  carpetaFotos: env.CARPETA_FOTOS || new URL('../../subidas', import.meta.url).pathname,
   // PDF de cada guía: <id>.pdf (ver public/js/guias.js). Si falta el archivo, su landing no lo ofrece.
   carpetaGuias: env.CARPETA_GUIAS || new URL('../../guias', import.meta.url).pathname,
   // Mails que al confirmar su cuenta quedan con rol admin (separados por coma).

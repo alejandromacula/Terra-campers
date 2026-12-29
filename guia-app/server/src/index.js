@@ -12,7 +12,7 @@ import rutasAuth from './routes/auth.js';
 import rutasGuias from './routes/guias.js';
 import rutasItinerarios from './routes/itinerarios.js';
 import rutasMarcas from './routes/marcas.js';
-import rutasComentarios from './routes/comentarios.js';
+import rutasComentarios, { limpiarFotos } from './routes/comentarios.js';
 import rutasEnlaces from './routes/enlaces.js';
 import { eventos as rutasEventos, estadisticas as rutasEstadisticas, borrarViejos } from './routes/estadisticas.js';
 import rutasAdmin from './routes/admin.js';
@@ -78,6 +78,6 @@ if (!fs.existsSync(path.join(raiz, 'data', 'guia.json'))) {
 await migrar();
 await cargarInicial();
 await prepararAdmins();
-borrarViejos();
-setInterval(borrarViejos, 86400e3).unref();
+borrarViejos(); limpiarFotos();
+setInterval(() => { borrarViejos(); limpiarFotos(); }, 86400e3).unref();
 app.listen(config.port, () => console.log(`Terra Campers en ${config.baseUrl} (puerto ${config.port})`));

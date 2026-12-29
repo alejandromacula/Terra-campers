@@ -17,6 +17,8 @@ services:
     # Datos iniciales privados (privado/inicial.json). La carpeta no va a GitHub.
     volumes:
       - ./privado:/app/privado:ro
+      # Fotos que sube la gente. Incluir esta carpeta en la copia de seguridad.
+      - fotos:/app/subidas
     ports:
       - "127.0.0.1:${PUERTO_APP:-3000}:3000"
     depends_on:
@@ -59,4 +61,5 @@ services:
 
 volumes:
   mysql:
+  fotos:
   caddy:

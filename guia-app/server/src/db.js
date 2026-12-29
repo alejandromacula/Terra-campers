@@ -110,6 +110,17 @@ const ESQUEMA = [
     INDEX (codigo, estado), INDEX (estado, creado_en)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
+  // Fotos de los comentarios. El archivo está en config.carpetaFotos.
+  `CREATE TABLE IF NOT EXISTS fotos (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    comentario_id INT UNSIGNED NOT NULL,
+    archivo CHAR(36) CHARACTER SET ascii NOT NULL UNIQUE,
+    oculta TINYINT(1) NOT NULL DEFAULT 0,
+    creado_en DATETIME NOT NULL,
+    FOREIGN KEY (comentario_id) REFERENCES comentarios(id) ON DELETE CASCADE,
+    INDEX (comentario_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
   // Links cortos para publicaciones: terracampers.com.ar/g/<codigo>. El nombre solo se ve en el panel.
   `CREATE TABLE IF NOT EXISTS enlaces (
     codigo VARCHAR(12) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,

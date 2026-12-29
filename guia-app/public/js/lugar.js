@@ -6,6 +6,7 @@ import { cargarRed, cercanos, corto, km, leerLinea, lugarA, mapaChico } from './
 import { api } from './api.js';
 import { conCuenta } from './cuenta.js';
 import { medir } from './medir.js';
+import { MAXIMO, preparar as prepararFoto, subir } from './fotos.js';
 
 let $app, esc, avisar, ir, foto, compartir, acciones, corazon, textoAlternar;
 export function preparar(x) { ({ $app, esc, avisar, ir, foto, compartir, acciones, corazon, textoAlternar } = x); }
@@ -108,7 +109,9 @@ export async function vistaLugar(codigo) {
       <a class="btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${L.titulo}, ${L.ubicacion.replaceAll(' · ', ', ')}, Argentina`)}" target="_blank" rel="noopener">Abrir en Google Maps</a></section>
     <section class="seccion" id="comentarios"><h2>¿Fuiste? Sumá lo que sabés</h2>
       <p class="texto">Un consejo, algo que cambió o un dato que falta. Lo leemos y lo publicamos acá.</p>
-      <form novalidate><label class="campo"><span>Tu comentario</span><textarea name="texto" rows="3" maxlength="1000" required></textarea></label><p class="error" role="alert" hidden></p><button class="btn">Enviar comentario</button></form>
+      <form novalidate><label class="campo"><span>Tu comentario</span><textarea name="texto" rows="3" maxlength="1000" required></textarea></label>
+        <div class="fotos-elegidas"></div><label class="btn elegir-fotos">${ico.camara} <span>Agregar fotos</span><input type="file" accept="image/*" multiple></label>
+        <p class="chico" id="aviso-fotos" hidden>Usá fotos tuyas. Al enviarlas nos dejás publicarlas en la web y en nuestro Instagram, con tu nombre.</p><p class="error" role="alert" hidden></p><button class="btn">Enviar comentario</button></form>
       <div id="lista-comentarios"></div></section>
     <section class="seccion" id="cerca-lugar"><h2>Cerca de acá</h2><div class="mapa mapa-chico" data-mapa id="mapa-cerca"></div><div id="lista-cerca"></div></section>
     ${creditos.length ? `<p class="credito">Fotos: ${creditos.map((c) => c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.autor)}</a> (${esc(c.licencia)})` : `${esc(c.autor)} (${esc(c.licencia)})`).join(', ')}</p>` : ''}
@@ -143,10 +146,33 @@ export async function vistaLugar(codigo) {
 
   // ---- comentarios
   const $c = $('#comentarios');
+  let elegidas = [];
+  const $e = $c.querySelector('.fotos-elegidas');
+  const pintarFotos = () => {
+    $e.innerHTML = elegidas.map((x, i) => `<div><img src="${x.url}" alt="Foto ${i + 1}"><button type="button" data-sacar="${i}" aria-label="Sacar la foto ${i + 1}">×</button></div>`).join('');
+    $c.querySelector('#aviso-fotos').hidden = !elegidas.length;
+    $c.querySelector('.elegir-fotos').hidden = elegidas.length >= MAXIMO;
+  };
+  $c.querySelector('input[type=file]').addEventListener('change', async (e) => {
+    const $err = $c.querySelector('form .error'); $err.hidden = true;
+    const l = [...e.target.files]; e.target.value = '';
+    if (elegidas.length + l.length > MAXIMO) avisar(`Hasta ${MAXIMO} fotos por comentario`);
+    for (const a of l.slice(0, MAXIMO - elegidas.length)) {
+      try { const blob = await prepararFoto(a); elegidas.push({ blob, url: URL.createObjectURL(blob) }); pintarFotos(); } catch (er) { $err.textContent = er.message; $err.hidden = false; }
+    }
+  });
+  $e.addEventListener('click', (e) => { const b = e.target.closest('[data-sacar]'); if (!b) return; const [x] = elegidas.splice(Number(b.dataset.sacar), 1); URL.revokeObjectURL(x.url); pintarFotos(); });
   const verComentarios = async () => {
-    const { comentarios } = await api(`/comentarios/${codigo}`).catch(() => ({ comentarios: [] }));
+    const { comentarios, fotos_visibles: conGaleria } = await api(`/comentarios/${codigo}`).catch(() => ({ comentarios: [] }));
     if (!$c.isConnected) return;
-    $c.querySelector('#lista-comentarios').innerHTML = comentarios.map((c) => `<article class="comentario"><b>${esc(c.nombre)}</b> <span class="chico">${new Date(c.creado_en).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' })}${c.estado === 'pendiente' ? ', lo estamos leyendo' : ''}</span><p>${esc(c.texto)}</p>${c.mio ? `<button class="btn-texto" data-borrar="${c.id}">Borrar</button>` : ''}</article>`).join('');
+    // La galería queda apagada hasta que se habilite desde el panel.
+    const publicas = conGaleria ? comentarios.filter((c) => c.estado === 'publicado').flatMap((c) => c.fotos.map((f) => [f, c.nombre])) : [];
+    $app.querySelector('#fotos-gente')?.remove();
+    if (publicas.length) {
+      $c.insertAdjacentHTML('beforebegin', `<section class="seccion" id="fotos-gente"><h2>Fotos de quienes fueron</h2>${carrusel('Fotos de quienes fueron', publicas.map(([f, n]) => `<figure class="foto-gente"><img src="/api/comentarios/foto/${f}.jpg" alt="Foto de ${esc(n)}" loading="lazy"><figcaption>${esc(n)}</figcaption></figure>`))}</section>`);
+      activarCarruseles($app.querySelector('#fotos-gente'));
+    }
+    $c.querySelector('#lista-comentarios').innerHTML = comentarios.map((c) => `<article class="comentario"><b>${esc(c.nombre)}</b> <span class="chico">${new Date(c.creado_en).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' })}${c.estado === 'pendiente' ? ', lo estamos leyendo' : ''}</span><p>${esc(c.texto)}</p>${c.fotos.length ? `<div class="fotos-elegidas">${c.fotos.map((f) => `<div><img src="/api/comentarios/foto/${f}.jpg" alt="Foto de ${esc(c.nombre)}" loading="lazy"></div>`).join('')}</div>` : ''}${c.mio ? `<button class="btn-texto" data-borrar="${c.id}">Borrar</button>` : ''}</article>`).join('');
   };
   $c.querySelector('form').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -156,10 +182,13 @@ export async function vistaLugar(codigo) {
     conCuenta('Registrate para enviar tu comentario', async () => {
       const b = f.querySelector('button'); b.disabled = true;
       try {
-        await api(`/comentarios/${codigo}`, { metodo: 'POST', cuerpo: { texto } });
-        medir('comentar', codigo); f.reset(); avisar('Gracias. Lo leemos y lo publicamos'); await verComentarios();
+        const { id } = await api(`/comentarios/${codigo}`, { metodo: 'POST', cuerpo: { texto } });
+        let fallaron = 0;
+        for (const [i, x] of elegidas.entries()) { b.textContent = `Subiendo foto ${i + 1} de ${elegidas.length}`; try { await subir(id, x.blob); } catch { fallaron++; } }
+        medir('comentar', codigo); f.reset(); elegidas.forEach((x) => URL.revokeObjectURL(x.url)); elegidas = []; pintarFotos();
+        avisar(fallaron ? `Recibimos tu comentario, pero ${fallaron === 1 ? 'una foto no se subió' : `${fallaron} fotos no se subieron`}` : 'Gracias. Lo leemos y lo publicamos'); await verComentarios();
       } catch (er) { $err.textContent = er.message; $err.hidden = false; }
-      b.disabled = false;
+      b.disabled = false; b.textContent = 'Enviar comentario';
     });
   });
   $c.addEventListener('click', async (e) => {
