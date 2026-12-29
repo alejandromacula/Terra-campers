@@ -1,5 +1,6 @@
 // Las guías en PDF a cambio del mail. No hay una dirección fija para bajarlas: cada pedido recibe su propio link, que vence.
 // Una guía sin publicar solo la ve el administrador. No crea sesión: quien deja el mail queda como contacto, sin contraseña.
+import { asociarPorMail } from '../visitas.js';
 import { Router } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -38,7 +39,7 @@ function mandarPdf(res, id) {
 async function usarLink(tipo, token) {
   const L = LINKS[tipo];
   const hash = sha256(String(token));
-  const p = await uno(`SELECT id, usuario_id, guia FROM pedidos_guia WHERE ${L.hash} = ?`, [hash]);
+  const p = await uno(`SELECT id, usuario_id, guia, visitante FROM pedidos_guia WHERE ${L.hash} = ?`, [hash]);
   if (!p || !archivo(p.guia)) return { p: null };
   const [x] = await pool.query(`UPDATE pedidos_guia SET ${L.usos} = ${L.usos} + 1 WHERE id = ? AND ${L.usos} < ? AND pedido_en > UTC_TIMESTAMP() - INTERVAL ? HOUR`, [p.id, L.tope, L.horas]);
   return { p, sirve: x.affectedRows === 1 };
@@ -62,6 +63,7 @@ r.get('/mail/:token', limitar(60, 15), async (req, res, next) => {
     if (!sirve) return vencido(res, p);
     await pool.query('UPDATE pedidos_guia SET confirmado_en = UTC_TIMESTAMP() WHERE id = ? AND confirmado_en IS NULL', [p.id]);
     await pool.query('UPDATE usuarios SET email_confirmado = 1, confirmado_en = UTC_TIMESTAMP() WHERE id = ? AND email_confirmado = 0 AND clave_hash IS NULL', [p.usuario_id]);
+    if (p.visitante) asociarPorMail(p.visitante, p.usuario_id).catch((e) => console.error('estadísticas:', e.message));
     return mandarPdf(res, p.guia);
   } catch (e) { return next(e); }
 });

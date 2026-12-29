@@ -453,7 +453,7 @@ dialog.hoja[open]{animation:sube .28s cubic-bezier(.2,.8,.2,1)}@keyframes sube{f
 .globito{position:fixed;z-index:80;pointer-events:none;background:var(--verde);color:#fff;border-radius:10px;padding:7px 11px;display:flex;flex-direction:column;font-size:13px;box-shadow:0 4px 14px rgba(5,46,19,.25)}.globito b{font-size:15px;font-weight:600}
 .ideas{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:10px;line-height:1.5}.est .tabla th button{border:0;background:none;padding:6px 0;font:inherit;color:inherit;letter-spacing:inherit;text-align:left}.tabla a{color:var(--verde-ok)}
 .tabla th{text-transform:none;letter-spacing:0;font-size:13px;font-weight:600;white-space:nowrap}
-.der{text-align:right;white-space:nowrap}.pasos-visita{padding:6px 0 14px;font-size:14.5px;line-height:1.6;color:var(--texto-2)}.pasos-visita ol{margin:0;padding-left:24px}.pasos-visita b{font-weight:600}
+.der{text-align:right;white-space:nowrap}.pasos-visita{padding:6px 0 14px;font-size:14.5px;line-height:1.6;color:var(--texto-2)}.pasos-visita ol,.pasos-visita ul{margin:0;padding-left:24px}.pasos-visita b{font-weight:600}
 .cols-barras button{position:relative}
 @media (min-width:760px){.cifras-est{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .filtros-est{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
@@ -523,3 +523,4 @@ dialog.hoja[open]{animation:sube .28s cubic-bezier(.2,.8,.2,1)}@keyframes sube{f
 @media (min-width:1300px){.dos-paneles{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:start}}
 @media (min-width:1000px){.reservar .cal,.pantalla:has(>.solapas) .cal{max-width:640px}.guia-landing>.seccion>.chico{margin-top:14px}}
 @media (min-width:1000px) and (max-width:1250px){.pantalla:has(>.solapas){grid-template-columns:148px minmax(0,1fr);column-gap:20px}.solapas .chip{padding:11px 10px}.tabla td,.tabla th{padding-left:6px;padding-right:6px}}
+.pasos-visita p{margin:12px 0 4px}

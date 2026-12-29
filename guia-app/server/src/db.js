@@ -90,6 +90,12 @@ const ESQUEMA = [
     visitante CHAR(36) PRIMARY KEY,
     creado_en DATETIME NOT NULL
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  // De quién es cada navegador: el último que entró con su cuenta o confirmó el mail de una guía.
+  `CREATE TABLE IF NOT EXISTS navegadores (
+    visitante CHAR(36) PRIMARY KEY,
+    usuario_id INT UNSIGNED NOT NULL,
+    FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
   `CREATE TABLE IF NOT EXISTS eventos (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

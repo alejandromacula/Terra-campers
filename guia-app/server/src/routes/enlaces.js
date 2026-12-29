@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { pool, uno } from '../db.js';
 import { limitar, requiereRol } from '../auth.js';
 import { config } from '../config.js';
+import { persona } from '../visitas.js';
 
 const r = Router();
 const LETRAS = 'abcdefghjkmnpqrstuvwxyz23456789'; // sin las que se confunden (l, 1, o, 0, i)
@@ -20,7 +21,7 @@ r.get('/:codigo/destino', limitar(200, 15), envolver(async (req, res) => {
 
 r.use(requiereRol('admin'), (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 r.get('/', envolver(async (_req, res) => {
-  const [l] = await pool.query(`SELECT e.codigo, e.nombre, e.destino, e.creado_en, COUNT(v.id) visitas, COUNT(DISTINCT v.visitante) personas FROM enlaces e
+  const [l] = await pool.query(`SELECT e.codigo, e.nombre, e.destino, e.creado_en, COUNT(v.id) visitas, COUNT(DISTINCT ${persona()}) personas FROM enlaces e
     LEFT JOIN visitas v ON v.origen = CONVERT(CONCAT('g:', e.codigo) USING utf8mb4) COLLATE utf8mb4_unicode_ci AND v.visitante NOT IN (SELECT visitante FROM internos) GROUP BY e.codigo, e.nombre, e.destino, e.creado_en ORDER BY e.creado_en DESC, e.codigo`);
   res.json({ base: `${config.baseUrl}/g/`, enlaces: l });
 }));

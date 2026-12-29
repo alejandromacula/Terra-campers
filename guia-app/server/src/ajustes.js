@@ -1,5 +1,5 @@
 // Interruptores del panel: { fotos_visibles, guias_publicadas: [ids] }. Van en su propia fila de configuracion
-// (1: datos y precios, 2: seguro, 3: mail, 4: estos).
+// (1: datos y precios, 2: seguro, 3: mail, 4: estos, 5: visitas ya ordenadas).
 import { json, pool, uno } from './db.js';
 
 const FILA = 4;

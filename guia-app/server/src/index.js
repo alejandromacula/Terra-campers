@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { migrar } from './db.js';
+import { ordenarVisitas } from './visitas.js';
 import { cargarUsuario, prepararAdmins } from './auth.js';
 import { cargarInicial } from './inicial.js';
 import { ErrorDatos } from './contrato-datos.js';
@@ -78,6 +79,7 @@ if (!fs.existsSync(path.join(raiz, 'data', 'guia.json'))) {
 await migrar();
 await cargarInicial();
 await prepararAdmins();
+await ordenarVisitas().catch((e) => console.error('estadísticas:', e.message));
 borrarViejos(); limpiarFotos();
 setInterval(() => { borrarViejos(); limpiarFotos(); }, 86400e3).unref();
 app.listen(config.port, () => console.log(`Terra Campers en ${config.baseUrl} (puerto ${config.port})`));

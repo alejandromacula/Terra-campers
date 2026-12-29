@@ -13,7 +13,7 @@ const PAUSA = 30 * 60e3; // después de media hora sin uso empieza otra visita
 function deSesion() {
   let s = null;
   try { s = JSON.parse(sessionStorage.getItem('tc-visita')); } catch { /* sin almacenamiento */ }
-  // Entrar por otro link cuenta como otra visita, para no mezclar publicaciones.
+  // Esto solo recuerda de dónde se viene. Qué cuenta como la misma visita lo decide el servidor (server/src/visitas.js).
   if (dicho && s && s.o !== dicho) { s = null; sesion = null; }
   s = s && Date.now() - s.t < PAUSA ? s : (sesion && Date.now() - sesion.t < PAUSA ? sesion : { id: id(), o: origen() });
   s.t = Date.now(); sesion = s; dicho = '';

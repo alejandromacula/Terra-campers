@@ -12,6 +12,7 @@ const n0 = (x) => Math.round(x).toLocaleString('es-AR');
 const n1 = (x) => x.toLocaleString('es-AR', { maximumFractionDigits: 1 });
 const tiempo = (s) => { const x = Math.round(s); return x < 60 ? `${x} s` : x < 3600 ? `${Math.floor(x / 60)} min${x % 60 && x < 600 ? ` ${x % 60} s` : ''}` : `${Math.floor(x / 3600)} h ${Math.round((x % 3600) / 60)} min`; };
 const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '0%');
+const cuando = (d) => new Date(d).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires' });
 const diaCorto = (d) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`;
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -181,9 +182,9 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
         <h3>Con qué entran</h3>${barras(d.aparatos.map((x) => ({ t: APARATO[x.clave], v: x.n, s: x.instaladas ? `${n0(x.instaladas)} con la app instalada` : '' })))}`)}
       ${caja('Qué buscan', '', `${barras(d.busquedas.map((x) => ({ t: x.clave, v: x.n })))}${d.vacias.length ? `<h3>Buscaron y no encontraron</h3>${barras(d.vacias.map((x) => ({ t: x.clave, v: x.n })))}` : ''}`)}
       ${recorrido()}</div>
-      ${caja('Últimas visitas', 'Con nombre solo si entraron con su cuenta. Tocá una para ver qué hizo', d.visitas.length ? `<div id="ultimas">${d.visitas.map((x, i) => `<button class="renglon" ${i > 14 ? 'hidden' : ''} data-visita="${esc(x.id)}" aria-expanded="false"><span><b>${esc(x.nombre || x.email || 'Sin cuenta')}</b><span class="chico">${new Date(x.inicio).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires' })}, ${APARATO[x.dispositivo]}, desde ${esc(deDonde(x.origen))}${x.numero > 1 ? `, visita n.º ${x.numero}` : ''}</span></span>
+      ${caja('Últimas visitas', 'Con nombre o mail si alguna vez entraron con su cuenta o confirmaron el mail de una guía. Tocá una para ver qué hizo', d.visitas.length ? `<div id="ultimas">${d.visitas.map((x, i) => `<button class="renglon" ${i > 14 ? 'hidden' : ''} data-visita="${esc(x.id)}" aria-expanded="false"><span><b>${esc(x.nombre || x.email || 'Sin cuenta')}</b><span class="chico">${x.nombre && x.email ? `${esc(x.email)}<br>` : ''}${cuando(x.inicio)}, ${APARATO[x.dispositivo]}, desde ${esc(deDonde(x.origen))}${x.numero > 1 ? `, visita n.º ${x.numero}` : ''}</span></span>
         <span class="chico der">${tiempo(x.segundos)}<br>${n0(x.lugares)} ${x.lugares === 1 ? 'lugar' : 'lugares'}</span></button><div class="pasos-visita" hidden></div>`).join('')}</div>${d.visitas.length > 15 ? '<button class="btn btn-chico" data-mas-visitas>Ver más</button>' : ''}` : vacio, 'ancha')}
-      <p class="chico">Se mide con un número al azar guardado en cada teléfono, sin la dirección IP ni servicios de terceros. No cuenta ningún teléfono o computadora donde hayas entrado con tu cuenta de administrador, ni siquiera sin la sesión abierta. Los datos se borran a los 24 meses.</p>`;
+      <p class="chico">Una visita termina después de media hora sin uso. Quien entra con su cuenta es una sola persona en todos sus aparatos; sin cuenta, cada navegador se cuenta aparte. Se mide sin la dirección IP ni servicios de terceros. No cuenta ningún teléfono o computadora donde hayas entrado con tu cuenta de administrador, ni siquiera sin la sesión abierta. Los datos se borran a los 24 meses.</p>`;
   };
 
   const nombrePeriodo = () => {
@@ -267,11 +268,11 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
       const $p = v.nextElementSibling; $p.hidden = !$p.hidden; v.setAttribute('aria-expanded', !$p.hidden);
       if ($p.hidden || $p.childElementCount) return;
       try {
-        const { eventos } = await api(`/estadisticas/visita/${v.dataset.visita}`);
+        const { eventos, otras } = await api(`/estadisticas/visita/${v.dataset.visita}`);
         const que = (x) => (['pantalla', 'sigue'].includes(x.tipo)
           ? `<b>${x.pantalla === 'lugar' ? esc(lugar(x.detalle)) : `${PANTALLA[x.pantalla]}${x.pantalla === 'guia' ? `: ${esc(guia(x.detalle))}` : ''}`}</b> ${tiempo(x.segundos)}, bajó ${x.scroll}%`
           : `${ACCION[x.tipo] || esc(x.tipo)}${x.detalle ? `: ${esc(estado.porCodigo[x.detalle]?.titulo || GUIAS[x.detalle]?.nombre || x.detalle)}` : ''}`);
-        $p.innerHTML = `<ol>${eventos.map((x) => `<li>${que(x)}</li>`).join('')}</ol>`;
+        $p.innerHTML = `<ol>${eventos.map((x) => `<li>${que(x)}</li>`).join('')}</ol>${otras.length ? `<p><b>Sus otras visitas</b></p><ul>${otras.map((x) => `<li>${cuando(x.inicio)}, ${APARATO[x.dispositivo]}, desde ${esc(deDonde(x.origen))}: ${tiempo(x.segundos)}, ${n0(x.lugares)} ${x.lugares === 1 ? 'lugar' : 'lugares'}</li>`).join('')}</ul>` : ''}`;
       } catch (e) { avisar(e.message); }
     }
   });
