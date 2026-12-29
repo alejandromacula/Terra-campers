@@ -12,14 +12,13 @@ const limpiar = (s, max) => String(s || '').trim().replace(/\s+/g, ' ').slice(0,
 // Qué puede hacer la pantalla de ingreso: sin mail configurado no se ofrece recuperar la cuenta.
 r.get('/opciones', async (_req, res, next) => { try { res.json({ mail: await hayMail() }); } catch (e) { next(e); } });
 
-// Registro: nombre, apellido, mail y contraseña. Entra en el momento, sin esperar ningún mail.
+// Registro: mail y contraseña (nombre y apellido opcionales). Entra en el momento, sin esperar ningún mail.
 r.post('/registro', limitar(10, 15), async (req, res, next) => {
   try {
     const email = limpiar(req.body.email, 190).toLowerCase();
     const nombre = limpiar(req.body.nombre, 80);
     const apellido = limpiar(req.body.apellido, 80);
     if (!EMAIL.test(email)) return res.status(400).json({ error: 'Revisá el mail: no parece válido.' });
-    if (!nombre) return res.status(400).json({ error: 'Contanos tu nombre.' });
     if (!claveValida(req.body.clave)) return res.status(400).json({ error: `La contraseña tiene que tener al menos ${CLAVE_MINIMA} caracteres.` });
 
     const previo = await uno('SELECT * FROM usuarios WHERE email = ?', [email]);
@@ -87,9 +86,9 @@ r.put('/clave', requiereSesion, limitar(10, 15), async (req, res, next) => {
 r.get('/link', async (req, res, next) => {
   try {
     const usuario = await usarLink(req.query.token);
-    if (!usuario) return res.redirect('/#/ingresar?link=vencido');
+    if (!usuario) return res.redirect('/#/cuenta?link=vencido');
     await iniciarSesion(res, usuario.id, req.get('user-agent'));
-    res.redirect(usuario.tipo === 'confirmar' ? '/#/bienvenida' : '/#/perfil?clave=nueva');
+    res.redirect(usuario.tipo === 'confirmar' ? '/#/inicio' : '/#/cuenta?clave=nueva');
   } catch (e) { next(e); }
 });
 

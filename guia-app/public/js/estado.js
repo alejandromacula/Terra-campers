@@ -8,7 +8,7 @@ export const estado = {
   usuario: leer('tc-usuario', null),
   guia: null,
   porCodigo: {},
-  viaje: leer('tc-viaje', { id: null, nombre: 'Mi viaje', lugares: [] }),
+  viaje: { inicio: null, ...leer('tc-viaje', { id: null, nombre: 'Mi viaje', lugares: [] }) },
 };
 
 export async function cargarUsuario() {
@@ -25,10 +25,11 @@ export async function cargarUsuario() {
 
 export async function cargarGuia() {
   if (estado.guia) return estado.guia;
-  const r = await fetch('/data/guia.json', { credentials: 'same-origin' });
-  if (r.status === 401 || r.status === 403) { estado.usuario = null; guardar('tc-usuario', null); return null; }
+  const [r, c] = await Promise.all([fetch('/data/guia.json'), fetch('/mapa/lugares.json').catch(() => null)]);
   if (!r.ok) throw new Error('No pudimos cargar la guía.');
   estado.guia = await r.json();
+  const coord = c?.ok ? await c.json() : {};
+  for (const L of estado.guia.lugares) L.coord = coord[L.codigo] || null;
   estado.porCodigo = Object.fromEntries(estado.guia.lugares.map((L) => [L.codigo, L]));
   estado.regiones = Object.fromEntries(estado.guia.regiones.map((R) => [R.id, R]));
   return estado.guia;
@@ -51,7 +52,7 @@ export async function sincronizarViaje() {
   if (!estado.usuario || !navigator.onLine) return;
   const v = estado.viaje;
   try {
-    const cuerpo = { nombre: v.nombre, lugares: v.lugares };
+    const cuerpo = { nombre: v.nombre, lugares: v.lugares, inicio: v.inicio };
     if (v.id) await api(`/itinerarios/${v.id}`, { metodo: 'PUT', cuerpo });
     else if (v.lugares.length) {
       const { itinerario } = await api('/itinerarios', { metodo: 'POST', cuerpo });
@@ -88,7 +89,11 @@ export function renombrarViaje(nombre) {
   estado.viaje.nombre = (nombre || '').trim().slice(0, 120) || 'Mi viaje';
   cambioViaje();
 }
+export function salirDesde(inicio) {
+  estado.viaje.inicio = inicio;
+  cambioViaje();
+}
 export function usarViaje(v) {
-  estado.viaje = { id: v.id ?? null, nombre: v.nombre || 'Mi viaje', lugares: [...(v.lugares || [])] };
+  estado.viaje = { id: v.id ?? null, nombre: v.nombre || 'Mi viaje', lugares: [...(v.lugares || [])], inicio: v.inicio || null };
   guardar('tc-viaje', estado.viaje);
 }

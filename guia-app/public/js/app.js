@@ -1,15 +1,18 @@
-// Guía de Ruta · Terra Campers. Router por hash y pantallas.
+// Terra Campers. Router por hash y pantallas.
 import { api } from './api.js';
 import { ico, icoDato } from './iconos.js';
 import {
   estado, cargarUsuario, cargarGuia, salirLocal, sincronizarViaje,
-  enViaje, alternarEnViaje, agregarVarios, moverEnViaje, renombrarViaje, usarViaje,
+  enViaje, alternarEnViaje, usarViaje,
 } from './estado.js';
 import * as offline from './offline.js';
 import * as alquileres from './alquileres.js';
+import * as viaje from './viaje.js';
+import { crearMapa, cercanos, km } from './mapa.js';
 
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
+const $acciones = document.getElementById('tope-acciones');
 const $aviso = document.getElementById('aviso');
 
 // ---------- utilidades ----------
@@ -17,7 +20,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const img = (slot, chica = true) => `/img/${chica ? 't/' : ''}${encodeURIComponent(slot)}.webp`;
 const foto = (slot, alt = '', chica = true, carga = 'lazy') => `<img src="${img(slot, chica)}" alt="${esc(alt)}" loading="${carga}" decoding="async">`;
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
-const color = (regionId) => estado.regiones?.[regionId]?.color || '#F0702A';
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 let temporizadorAviso;
 export function avisar(texto) {
@@ -39,63 +42,67 @@ function leerRuta() {
 }
 const ir = (ruta) => { if (location.hash === '#' + ruta) enrutar(); else location.hash = ruta; };
 
+const mostrarError = ($el, texto) => { $el.textContent = texto; $el.hidden = false; };
+const sinTildes = (t) => t.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
+// Botones de la barra de arriba, propios de cada pantalla.
+export const acciones = (html = '') => { $acciones.innerHTML = html; return $acciones; };
+
 alquileres.preparar({ $app, esc, avisar, ir, estado });
+viaje.preparar({ $app, esc, avisar, ir, estado, foto, plural, compartir, acciones, pintarNav });
 
 // ---------- barra de navegación ----------
 const SECCIONES = [
-  ['explorar', 'Explorar', ico.explorar],
-  ['ruta', 'Rutas', ico.ruta],
+  ['inicio', 'Inicio', ico.inicio],
+  ['lugares', 'Lugares', ico.explorar],
+  ['reservar', 'Reservar', ico.camper],
   ['viaje', 'Mi viaje', ico.viaje],
-  ['camper', 'Reservar', ico.camper],
-  ['perfil', 'Perfil', ico.perfil],
+  ['cuenta', 'Cuenta', ico.perfil],
 ];
 const esAdmin = () => ['admin', 'operador'].includes(estado.usuario?.rol);
 function pintarNav(actual) {
-  if (!estado.usuario) { $nav.hidden = true; return; }
   $nav.hidden = false;
   $nav.style.setProperty('--n', SECCIONES.length + (esAdmin() ? 1 : 0));
   const n = estado.viaje.lugares.length;
-  $nav.innerHTML = `<a class="marca" href="#/explorar" aria-label="Inicio"><img src="/marca/logo-blanco.png" alt="Terra Campers"></a>` +
-    [...SECCIONES, ...(esAdmin() ? [['admin', 'Admin', ico.admin]] : [])].map(([id, nombre, icono]) => `<a href="#/${id}" ${actual === id ? 'aria-current="page"' : ''}>${icono}<span>${id === 'viaje' && n ? `${nombre} · ${n}` : nombre}</span></a>`).join('');
+  $nav.innerHTML = '<a class="marca" href="#/inicio" aria-label="Inicio"><img src="/marca/logo-blanco.png" alt="Terra Campers"></a>' +
+    [...SECCIONES, ...(esAdmin() ? [['admin', 'Admin', ico.admin]] : [])].map(([id, nombre, icono]) => `<a href="#/${id}" ${actual === id ? 'aria-current="page"' : ''}>${icono}<span>${id === 'viaje' && n ? `${nombre} (${n})` : nombre}</span></a>`).join('');
 }
 
 // ---------- tarjetas reutilizables ----------
-function tarjeta(L) {
+function tarjeta(L, d) {
   const dentro = enViaje(L.codigo);
   return `<article class="tarjeta">
-    <a class="foto" href="#/lugar/${L.codigo}">${foto(L.fotos[0], L.titulo)}
-      <span class="etiqueta codigo vidrio"><span class="punto" style="background:${color(L.region)}"></span>${esc(L.codigo)}</span></a>
+    <a class="foto" href="#/lugar/${L.codigo}">${foto(L.fotos[0], L.titulo)}</a>
     <div class="cuerpo">
       <a href="#/lugar/${L.codigo}" class="enlace-titulo"><h3>${esc(L.titulo)}</h3></a>
-      <span class="ubic">${esc(L.ubicacion)}</span>
+      <span class="ubic">${esc(L.ubicacion)}${d === undefined ? '' : ` · a ${km(d)}`}</span>
       <div class="pie">${estadoPernocte(L)}
-        <button class="btn btn-chico ${dentro ? 'btn-ok' : 'btn-borde'}" data-alternar="${L.codigo}" aria-pressed="${dentro}">${dentro ? ico.listo + ' En el viaje' : ico.mas + ' Agregar'}</button>
+        <button class="btn btn-chico ${dentro ? 'btn-ok' : ''}" data-alternar="${L.codigo}" aria-pressed="${dentro}">${textoAlternar(dentro)}</button>
       </div>
     </div>
   </article>`;
 }
+const textoAlternar = (dentro) => (dentro ? `${ico.listo} En mi viaje` : `${ico.mas} Mi viaje`);
 function estadoPernocte(L) {
   const p = L.iconos.find(([t]) => t === 'pernocte');
   if (!p) return '<span></span>';
   const [, est] = p;
-  const texto = { ok: 'Se puede dormir', aviso: 'Dormir con reparos', no: 'Sin pernocte' }[est] || '';
+  const texto = { ok: 'Se puede dormir', aviso: 'Dormir: ver detalle', no: 'No se puede dormir' }[est] || '';
   return `<span class="estado ${est === 'ok' ? 'ok' : est === 'aviso' ? 'aviso' : ''}">${texto}</span>`;
 }
 
-// Botones "Agregar al viaje" en cualquier pantalla.
+// Botones para sumar un lugar al viaje, en cualquier pantalla.
 $app.addEventListener('click', (e) => {
   const b = e.target.closest('[data-alternar]');
   if (!b) return;
   e.preventDefault();
   const codigo = b.dataset.alternar;
   const dentro = alternarEnViaje(codigo);
-  b.setAttribute('aria-pressed', dentro);
-  b.classList.toggle('btn-ok', dentro);
-  b.classList.toggle('btn-borde', !dentro);
-  b.innerHTML = b.classList.contains('btn-grande')
-    ? (dentro ? `${ico.listo} En tu viaje` : `${ico.mas} Agregar al viaje`)
-    : (dentro ? `${ico.listo} En el viaje` : `${ico.mas} Agregar`);
-  avisar(dentro ? `${estado.porCodigo[codigo].titulo}: agregado a tu viaje` : 'Quitado de tu viaje');
+  $app.querySelectorAll(`[data-alternar="${codigo}"]`).forEach((x) => {
+    x.setAttribute('aria-pressed', dentro);
+    x.classList.toggle('btn-ok', dentro);
+    x.innerHTML = textoAlternar(dentro);
+  });
+  avisar(dentro ? `Sumaste ${estado.porCodigo[codigo].titulo} a tu viaje` : 'Lo sacamos de tu viaje');
   pintarNav(leerRuta().partes[0]);
 });
 
@@ -109,12 +116,12 @@ const esInstagram = () => /Instagram|FBAN|FBAV|FB_IAB/.test(navigator.userAgent)
 function bloqueInstalar() {
   if (esInstalada()) return '';
   if (esInstagram()) {
-    return `<div class="instalar vidrio">${ico.compartir}<div><b>Estás dentro de Instagram.</b> Para guardar la guía en tu teléfono, tocá los tres puntos (···) de arriba y elegí <b>Abrir en el navegador</b>.</div></div>`;
+    return `<div class="instalar">${ico.compartir}<div><b>Estás dentro de Instagram.</b> Para guardarla en el teléfono, tocá los tres puntos (···) de arriba y elegí <b>Abrir en el navegador</b>.</div></div>`;
   }
   if (esIOS()) {
-    return `<div class="instalar vidrio">${ico.compartir}<div><b>Tenela como app:</b> en Safari tocá <b>Compartir</b> y después <b>Agregar a inicio</b>.</div></div>`;
+    return `<div class="instalar">${ico.compartir}<div><b>Instalala en el iPhone:</b> en Safari tocá <b>Compartir</b> y después <b>Agregar a inicio</b>.</div></div>`;
   }
-  return `<div class="instalar vidrio" data-instalar hidden>${ico.bajar}<div><b>Tenela como app</b> en tu pantalla de inicio, funciona sin señal.</div><button class="btn btn-chico btn-borde" data-accion="instalar">Instalar</button></div>`;
+  return `<div class="instalar" data-instalar hidden>${ico.bajar}<div><b>Instalala en el teléfono.</b> También abre sin señal.</div><button class="btn btn-chico btn-borde" data-accion="instalar">Instalar</button></div>`;
 }
 function activarInstalar() {
   const caja = $app.querySelector('[data-instalar]');
@@ -131,199 +138,188 @@ function activarInstalar() {
   });
 }
 
-// ---------- pantallas sin sesión ----------
-function opcionesRegion() {
-  const regiones = [['NOR', 'Norte argentino'], ['LIT', 'Litoral'], ['CUY', 'Cuyo'], ['COR', 'Córdoba'], ['AND', 'Patagonia Andina'], ['AUS', 'Patagonia Austral'], ['BSA', 'Buenos Aires'], ['BSA-P', 'Pueblitos de Buenos Aires']];
-  return regiones.map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join('');
+// ---------- inicio ----------
+const MUESTRA = ['AUS-06', 'NOR-13', 'LIT-04', 'CUY-04', 'AND-09', 'COR-14', 'AUS-14', 'NOR-19'];
+
+async function vistaInicio() {
+  const g = estado.guia;
+  const muestra = MUESTRA.map((c) => estado.porCodigo[c]).filter(Boolean);
+  $app.innerHTML = `<div class="pantalla">
+    <section class="frente">${foto('portada', 'La camper estacionada en la ruta, con el Fitz Roy de fondo', false, 'eager')}
+      <div class="info"><h1>Alquilá la camper y salí a la ruta</h1>
+        <p id="precio">Mirá las fechas libres y pedí la tuya. No hace falta crear una cuenta.</p>
+        <a class="btn btn-cta" href="#/reservar">Ver fechas</a></div></section>
+    <section class="seccion"><div class="cabecera"><h2>Lugares para ir</h2><a href="#/lugares">Ver los ${g.lugares.length}</a></div>
+      <div class="fila-scroll carrusel">${muestra.map((L) => `<a class="postal" href="#/lugar/${L.codigo}">${foto(L.fotos[0], '')}<b>${esc(L.titulo)}</b><span class="ubic">${esc(L.ubicacion)}</span></a>`).join('')}</div></section>
+    <section class="seccion"><h2>Por zona</h2>
+      <div class="zonas">${g.regiones.map((R) => `<a href="#/lugares?zona=${R.id}">${foto(R.img, '')}<b>${esc(R.nombre)}</b><span>${g.lugares.filter((L) => L.region === R.id).length} lugares</span></a>`).join('')}</div></section>
+    <section class="seccion"><h2>Cómo se alquila</h2>
+      <ol class="pasos-alquiler"><li><b>Pedís las fechas.</b> Con tu nombre, WhatsApp y mail alcanza.</li>
+        <li><b>Te confirmamos.</b> Ahí completás los datos de quienes manejan, para el contrato y el seguro.</li>
+        <li><b>La pasás a buscar.</b> Firmamos el contrato y te mostramos cómo funciona todo.</li></ol>
+      <a class="btn" href="#/reservar">Ver fechas y precio</a></section>
+    <a class="renglon" href="#/viaje"><span><b>${estado.viaje.lugares.length ? 'Seguir con mi viaje' : 'Armar un recorrido'}</b><span class="chico">${estado.viaje.lugares.length ? plural(estado.viaje.lugares.length, 'parada elegida', 'paradas elegidas') : 'Marcá de dónde salís y el mapa te muestra qué hay cerca.'}</span></span>${ico.flecha}</a>
+    <a class="renglon" href="#/guia" id="renglon-guia" hidden><span><b>La guía en PDF</b><span class="chico">Los ${g.lugares.length} lugares en un archivo, gratis.</span></span>${ico.flecha}</a>
+    ${bloqueInstalar()}
+  </div>`;
+  activarInstalar();
+  // El precio y el PDF se suman cuando responde el servidor; sin señal la pantalla sirve igual.
+  api('/pedidos/disponibilidad').then((d) => {
+    const $p = $app.querySelector('#precio');
+    if ($p && d.abiertas && d.precio_dia) $p.textContent = `${alquileres.plata(d.precio_dia, d.moneda)} por día. Mirá las fechas libres y pedí la tuya, sin crear una cuenta.`;
+  }).catch(() => {});
+  api('/guia').then((x) => { const $g = $app.querySelector('#renglon-guia'); if ($g) $g.hidden = !x.pdf; }).catch(() => {});
 }
 
-function vistaPortada(params) {
+// ---------- la guía en PDF: página para el link de Instagram, solo pide el mail ----------
+async function vistaGuia(params) {
   const origen = params.get('origen') || params.get('utm_source') || (esInstagram() ? 'instagram' : '');
-  $app.innerHTML = `<section class="portada" style="background-image:url(/img/portada.webp)">
-    <div class="arriba"><img class="logo logo-grande" src="/marca/logo-blanco.png" alt="Terra Campers">
-      <a class="btn btn-chico vidrio" href="#/ingresar">Ya tengo cuenta</a></div>
-    <div class="contenido">
-      <span class="eyebrow">Terra Campers · guía gratis</span>
-      <h1>Argentina en camper</h1>
-      <p class="sub">154 lugares del Norte a Tierra del Fuego: dónde dormir, cómo está el camino y qué no perderse. Armá tu viaje y guardalo para usarlo sin señal.</p>
-      <form class="form vidrio form-portada" id="registro" novalidate>
-        <div class="dos">
-          <label class="campo"><span>Nombre</span><input name="nombre" autocomplete="given-name" required maxlength="80"></label>
-          <label class="campo"><span>Apellido</span><input name="apellido" autocomplete="family-name" required maxlength="80"></label>
-        </div>
-        <label class="campo"><span>Mail</span><input name="email" type="email" inputmode="email" autocomplete="email" required maxlength="190"></label>
-        <label class="campo"><span>Elegí una contraseña (mínimo 8 caracteres)</span><input name="clave" type="password" autocomplete="new-password" required minlength="8" maxlength="200"></label>
-        <label class="campo"><span>¿Qué zona te interesa más? (opcional)</span><select name="region_interes"><option value="">Todavía no sé</option>${opcionesRegion()}</select></label>
-        <label class="check"><input type="checkbox" name="acepta_promos"><span>Quiero recibir novedades y promos de Terra Campers (alquiler de campers).</span></label>
-        <input type="hidden" name="origen" value="${esc(origen)}">
-        <p class="error" id="error" hidden></p>
-        <button class="btn btn-cta ancho" type="submit">Quiero la guía gratis</button>
-        <p class="chico">Entrás en el momento, sin esperar ningún mail.</p>
-      </form>
-      ${bloqueInstalar()}
-    </div>
-  </section>`;
-  activarInstalar();
-  const form = $app.querySelector('#registro');
-  form.addEventListener('submit', async (e) => {
+  const n = estado.guia.lugares.length;
+  let pdf = false;
+  try { ({ pdf } = await api('/guia')); } catch { /* sin señal */ }
+  $app.innerHTML = `<div class="pantalla angosta">
+    <section class="frente frente-bajo">${foto('portada', '', false, 'eager')}<div class="info"><h1>${n} lugares para recorrer Argentina en camper</h1></div></section>
+    ${pdf ? `<form class="form" id="pedir-guia" novalidate>
+      <p class="bajada">Dónde dormir, cómo está el camino y dónde cargar nafta. Dejá tu mail y la bajás ahora.</p>
+      <label class="campo"><span>Tu mail</span><input name="email" type="email" inputmode="email" autocomplete="email" required maxlength="190"></label>
+      <label class="check"><input type="checkbox" name="acepta_promos"><span>Avisame cuando haya fechas libres o descuentos para alquilar la camper.</span></label>
+      <p class="error" id="error" hidden></p>
+      <button class="btn btn-cta ancho" type="submit">Bajar la guía</button></form>`
+    : '<p class="bajada">La guía completa está acá en la web: buscá por zona o por nombre.</p>'}
+    <a class="renglon" href="#/lugares"><span><b>Ver los lugares en la web</b><span class="chico">Con fotos y mapa, sin dejar ningún dato.</span></span>${ico.flecha}</a>
+    <a class="renglon" href="#/reservar"><span><b>Alquilar la camper</b><span class="chico">Fechas libres y precio.</span></span>${ico.flecha}</a>
+  </div>`;
+  const form = $app.querySelector('#pedir-guia');
+  form?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(form));
     const $err = form.querySelector('#error');
     $err.hidden = true;
-    if (!d.nombre.trim() || !d.apellido.trim()) return mostrarError($err, 'Completá tu nombre y apellido.');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email.trim())) return mostrarError($err, 'Revisá el mail: parece que le falta algo.');
-    if (d.clave.length < 8) return mostrarError($err, 'La contraseña tiene que tener al menos 8 caracteres.');
-    const btn = form.querySelector('button[type=submit]');
-    btn.disabled = true; btn.textContent = 'Creando tu cuenta…';
+    if (!EMAIL.test(d.email.trim())) return mostrarError($err, 'Revisá el mail, parece que falta algo.');
+    const btn = form.querySelector('[type=submit]');
+    btn.disabled = true;
     try {
-      await api('/auth/registro', { metodo: 'POST', cuerpo: { ...d, acepta_promos: !!d.acepta_promos } });
-      await cargarUsuario();
-      ir('/bienvenida');
-    } catch (er) {
-      mostrarError($err, er.message);
-      btn.disabled = false; btn.textContent = 'Quiero la guía gratis';
-    }
+      const x = await api('/guia', { metodo: 'POST', cuerpo: { email: d.email, acepta_promos: !!d.acepta_promos, origen } });
+      form.innerHTML = `<h2>Ya la podés bajar</h2><a class="btn btn-cta ancho" href="/api/guia/guia-terra-campers.pdf" target="_blank" rel="noopener">${ico.bajar} Abrir el PDF</a>
+        ${x.mail ? `<p class="chico">También te mandamos el link a ${esc(d.email.trim())}.</p>` : ''}`;
+    } catch (er) { mostrarError($err, er.message); btn.disabled = false; }
   });
 }
-function mostrarError($el, texto) { $el.textContent = texto; $el.hidden = false; }
 
-function vistaIngresar(params) {
+// ---------- cuenta: opcional ----------
+function vistaCuenta(params) {
+  if (estado.usuario) return vistaPerfil(params);
+  const crear = params.get('crear') === '1';
   const vencido = params.get('link') === 'vencido';
-  $app.innerHTML = `<section class="portada" style="background-image:url(/img/portada.webp)">
-    <div class="arriba"><a href="#/"><img class="logo logo-grande" src="/marca/logo-blanco.png" alt="Terra Campers"></a></div>
-    <div class="contenido">
-      <span class="eyebrow">Entrar</span>
-      <h1>Hola de nuevo</h1>
-      <p class="sub">${vencido ? 'Ese link ya se usó o venció. Entrá con tu contraseña o pedí otro.' : 'Entrá con tu mail y tu contraseña.'}</p>
-      <form class="form vidrio form-portada" id="ingresar" novalidate>
-        <label class="campo"><span>Mail</span><input name="email" type="email" inputmode="email" autocomplete="username" required></label>
-        <label class="campo"><span>Contraseña</span><input name="clave" type="password" autocomplete="current-password" required></label>
-        <p class="error" id="error" hidden></p>
-        <button class="btn btn-cta ancho" type="submit">Entrar</button>
-        <button class="btn btn-chico" type="button" id="olvide">Olvidé mi contraseña</button>
-        <a class="chico" href="#/">¿Primera vez? Registrate gratis</a>
-      </form>
-    </div>
-  </section>`;
-  const form = $app.querySelector('#ingresar');
+  $app.innerHTML = `<div class="pantalla angosta">
+    <div class="titulo"><h1>${crear ? 'Crear una cuenta' : 'Entrar'}</h1>
+      <p class="bajada">${vencido ? 'Ese link ya se usó o venció. Entrá con tu contraseña o pedí otro.' : 'Es opcional. Sirve para ver tus viajes y reservas en otro teléfono.'}</p></div>
+    <form class="form" id="cuenta" novalidate>
+      <label class="campo"><span>Mail</span><input name="email" type="email" inputmode="email" autocomplete="${crear ? 'email' : 'username'}" required maxlength="190"></label>
+      <label class="campo"><span>Contraseña${crear ? ' (8 caracteres o más)' : ''}</span><input name="clave" type="password" autocomplete="${crear ? 'new-password' : 'current-password'}" required maxlength="200"></label>
+      <p class="error" id="error" hidden></p>
+      <button class="btn btn-cta ancho" type="submit">${crear ? 'Crear cuenta' : 'Entrar'}</button>
+      ${crear ? '' : '<button class="btn btn-plano" type="button" id="olvide">Olvidé mi contraseña</button>'}
+      <a class="btn btn-plano" href="#/cuenta${crear ? '' : '?crear=1'}">${crear ? 'Ya tengo cuenta' : 'Crear una cuenta'}</a>
+    </form>
+    ${bloqueInstalar()}
+  </div>`;
+  activarInstalar();
+  const form = $app.querySelector('#cuenta');
   const $err = form.querySelector('#error');
   const mail = () => new FormData(form).get('email').trim();
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     $err.hidden = true;
     const clave = new FormData(form).get('clave');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail())) return mostrarError($err, 'Revisá el mail.');
-    if (!clave) return mostrarError($err, 'Escribí tu contraseña.');
+    if (!EMAIL.test(mail())) return mostrarError($err, 'Revisá el mail, parece que falta algo.');
+    if (crear ? clave.length < 8 : !clave) return mostrarError($err, crear ? 'La contraseña tiene que tener 8 caracteres o más.' : 'Escribí tu contraseña.');
     const btn = form.querySelector('[type=submit]');
-    btn.disabled = true; btn.textContent = 'Entrando…';
+    btn.disabled = true;
     try {
-      await api('/auth/ingresar', { metodo: 'POST', cuerpo: { email: mail(), clave } });
+      await api(crear ? '/auth/registro' : '/auth/ingresar', { metodo: 'POST', cuerpo: { email: mail(), clave } });
       await cargarUsuario();
-      ir('/explorar');
-    } catch (er) {
-      mostrarError($err, er.message);
-      btn.disabled = false; btn.textContent = 'Entrar';
-    }
+      await recuperarViaje();
+      ir(esAdmin() ? '/admin' : '/cuenta');
+    } catch (er) { mostrarError($err, er.message); btn.disabled = false; }
   });
-  form.querySelector('#olvide').addEventListener('click', async () => {
+  form.querySelector('#olvide')?.addEventListener('click', async () => {
     try {
-      if (!(await api('/auth/opciones')).mail) return mostrarError($err, 'Escribinos por Instagram (@terracampers) y te ayudamos a recuperar la cuenta.');
-      if (!mail()) return mostrarError($err, 'Escribí tu mail y volvé a tocar.');
+      if (!(await api('/auth/opciones')).mail) return mostrarError($err, 'Escribinos por Instagram (@terracampers) y te ayudamos a entrar.');
+      if (!EMAIL.test(mail())) return mostrarError($err, 'Escribí tu mail arriba y volvé a tocar.');
       await api('/auth/recuperar', { metodo: 'POST', cuerpo: { email: mail() } });
-      ir(`/revisa-tu-mail?email=${encodeURIComponent(mail())}`);
+      form.innerHTML = `<h2>Revisá tu mail</h2><p>Si hay una cuenta con ${esc(mail())}, te llega un link para entrar y elegir otra contraseña. Dura 48 horas. Si no aparece, fijate en Spam.</p>`;
     } catch (er) { mostrarError($err, er.message); }
   });
 }
 
-function vistaRevisaMail(params) {
-  const email = params.get('email') || 'tu mail';
-  $app.innerHTML = `<section class="portada" style="background-image:url(/img/portada.webp)">
-    <div class="arriba"><a href="#/"><img class="logo logo-grande" src="/marca/logo-blanco.png" alt="Terra Campers"></a></div>
-    <div class="contenido">
-      <span class="eyebrow">Recuperar la cuenta</span>
-      <h1>Revisá tu mail</h1>
-      <p class="sub">Te mandamos un link a <b>${esc(email)}</b>. Tocalo y entrás directo; ahí podés elegir una contraseña nueva.</p>
-      <div class="panel vidrio">
-        <p class="chico">¿No llega? Fijate en Spam o Promociones. El link dura 48 horas y sirve una sola vez.</p>
-        <a class="btn btn-borde" href="#/ingresar">Mandar otro link</a>
-      </div>
-    </div>
-  </section>`;
-}
+// ---------- lugares ----------
+const filtros = { region: '', texto: '', pernocte: false, mapa: false };
+let mapaLugares = null;
 
-function vistaBienvenida() {
-  const u = estado.usuario;
-  $app.innerHTML = `<section class="portada" style="background-image:url(/img/portada.webp)">
-    <div class="arriba"><img class="logo logo-grande" src="/marca/logo-blanco.png" alt="Terra Campers"></div>
-    <div class="contenido">
-      <span class="eyebrow">Cuenta lista</span>
-      <h1>¡Listo, ${esc(u?.nombre || 'viajero')}!</h1>
-      <p class="sub">Ya tenés la guía completa. Elegí lugares, sumalos a tu viaje y descargalo para usarlo donde no hay señal.</p>
-      ${bloqueInstalar()}
-      <a class="btn btn-cta ancho" href="#/explorar">Empezar a explorar</a>
-    </div>
-  </section>`;
-  activarInstalar();
-}
-
-// ---------- explorar ----------
-const filtros = { region: '', texto: '', pernocte: false };
-
-function vistaExplorar() {
+function vistaLugares(params) {
   const g = estado.guia;
-  const destacadoL = estado.porCodigo['AUS-06'] || g.lugares[0];
+  if (params.has('zona')) filtros.region = estado.regiones[params.get('zona')] ? params.get('zona') : '';
   $app.innerHTML = `<div class="pantalla">
-    <header class="cabecera"><img class="logo" src="/marca/logo-blanco.png" alt="Terra Campers">
-      <span class="estado">${plural(g.lugares.length, 'lugar', 'lugares')}</span></header>
-    <div class="titulo"><span class="eyebrow">Hola, ${esc(estado.usuario.nombre)}</span><h1>¿A dónde vamos?</h1></div>
-    <a class="destacado" href="#/lugar/${destacadoL.codigo}">${foto(destacadoL.fotos[0], destacadoL.titulo, false, 'eager')}
-      <div class="info"><span class="eyebrow">Destacado</span><h2>${esc(destacadoL.titulo)}</h2><span class="ubic">${esc(destacadoL.ubicacion)}</span></div></a>
-    <a class="ruta-card" href="#/ruta"><span class="ico">${ico.ruta}</span>
-      <span><b>Armá tu ruta</b><br><span class="chico">Elegí desde dónde y hasta dónde: te sugerimos dónde parar.</span></span>${ico.flecha}</a>
-    <label class="campo buscador"><span>Buscar</span><input type="search" id="buscar" placeholder="Pueblo, provincia, parque…" value="${esc(filtros.texto)}" enterkeyhint="search"></label>
-    <div class="fila-scroll" role="group" aria-label="Regiones">
-      <button class="chip" data-region="" aria-pressed="${!filtros.region}">Todas</button>
-      ${g.regiones.map((R) => `<button class="chip" data-region="${R.id}" aria-pressed="${filtros.region === R.id}"><span class="punto" style="background:${R.color}"></span>${esc(R.nombre)}</button>`).join('')}
-      <button class="chip" data-pernocte aria-pressed="${filtros.pernocte}">${ico.camper} Se puede dormir</button>
+    <div class="titulo"><h1>Lugares</h1></div>
+    <label class="campo buscador"><span class="sr">Buscar</span>${ico.buscar}<input type="search" id="buscar" placeholder="Pueblo, provincia o parque" value="${esc(filtros.texto)}" enterkeyhint="search"></label>
+    <div class="fila-scroll" role="group" aria-label="Filtros">
+      <button class="chip" data-pernocte aria-pressed="${filtros.pernocte}">Se puede dormir</button>
+      <button class="chip" data-region="" aria-pressed="${!filtros.region}">Todas las zonas</button>
+      ${g.regiones.map((R) => `<button class="chip" data-region="${R.id}" aria-pressed="${filtros.region === R.id}">${esc(R.nombre)}</button>`).join('')}
     </div>
-    <div id="intro-region"></div>
+    <div class="cabecera"><span class="chico" id="cuantos"></span><button class="btn btn-chico" id="ver-mapa" aria-pressed="${filtros.mapa}"></button></div>
+    <div id="caja-mapa" hidden><div class="mapa" id="mapa"></div><div id="elegido"></div></div>
     <div class="grilla" id="grilla"></div>
   </div>`;
-  const pintar = () => {
-    const t = filtros.texto.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
-    const lista = g.lugares.filter((L) =>
+  const $ = (q) => $app.querySelector(q);
+  let mapa = null;
+  let pidiendo = false;
+  const filtrar = () => {
+    const t = sinTildes(filtros.texto.trim());
+    return g.lugares.filter((L) =>
       (!filtros.region || L.region === filtros.region) &&
       (!filtros.pernocte || L.iconos.some(([a, b]) => a === 'pernocte' && b === 'ok')) &&
-      (!t || `${L.titulo} ${L.ubicacion} ${L.codigo} ${L.bajada}`.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').includes(t)));
-    $app.querySelector('#grilla').innerHTML = lista.length
-      ? lista.map(tarjeta).join('')
-      : '<p class="chico">No encontramos lugares con ese filtro.</p>';
-    const R = estado.regiones[filtros.region];
-    $app.querySelector('#intro-region').innerHTML = R
-      ? `<div class="panel vidrio"><span class="eyebrow"><span class="punto" style="background:${R.color};display:inline-block;margin-right:8px"></span>${esc(R.provincias || '')}</span><p class="bajada">${esc(R.intro || '')}</p>
-         <button class="btn btn-chico btn-borde" data-agregar-region="${R.id}">${ico.mas} Agregar los ${lista.length} lugares al viaje</button></div>`
-      : '';
+      (!t || sinTildes(`${L.titulo} ${L.ubicacion} ${L.bajada}`).includes(t)));
+  };
+  const pintar = async () => {
+    const lista = filtrar();
+    $('#cuantos').textContent = lista.length ? plural(lista.length, 'lugar', 'lugares') : 'No hay lugares con ese filtro.';
+    $('#ver-mapa').innerHTML = filtros.mapa ? 'Ver lista' : `${ico.viaje} Ver mapa`;
+    $('#caja-mapa').hidden = !filtros.mapa;
+    $('#grilla').hidden = filtros.mapa;
+    if (!filtros.mapa) { $('#grilla').innerHTML = lista.map((L) => tarjeta(L)).join(''); return; }
+    $('#elegido').innerHTML = '';
+    if (!mapa) {
+      if (pidiendo) return;
+      pidiendo = true;
+      try {
+        mapa = await crearMapa($('#mapa'), { alTocarLugar(codigo) {
+          mapa.pintar({ paradas: [], elegido: codigo, cerca: filtrar().map((L) => L.codigo), lista: filtrar() });
+          $('#elegido').innerHTML = tarjeta(estado.porCodigo[codigo]);
+        } });
+        mapaLugares = mapa;
+      } catch (e) { avisar(e.message); }
+      pidiendo = false;
+      if (!mapa) return;
+    }
+    const ahora = filtrar();
+    mapa.pintar({ lista: ahora, cerca: ahora.map((L) => L.codigo) });
+    mapa.encuadrar(filtros.region || filtros.texto ? ahora.map((L) => L.coord).filter(Boolean) : []);
   };
   pintar();
-  $app.querySelector('#buscar').addEventListener('input', (e) => { filtros.texto = e.target.value; pintar(); });
+  $('#buscar').addEventListener('input', (e) => { filtros.texto = e.target.value; pintar(); });
+  $('#ver-mapa').addEventListener('click', (e) => { filtros.mapa = !filtros.mapa; e.currentTarget.setAttribute('aria-pressed', filtros.mapa); pintar(); });
   $app.querySelectorAll('[data-region]').forEach((b) => b.addEventListener('click', () => {
     filtros.region = b.dataset.region;
+    history.replaceState(null, '', '#/lugares');
     $app.querySelectorAll('[data-region]').forEach((x) => x.setAttribute('aria-pressed', x === b));
     pintar();
   }));
-  $app.querySelector('[data-pernocte]').addEventListener('click', (e) => {
+  $('[data-pernocte]').addEventListener('click', (e) => {
     filtros.pernocte = !filtros.pernocte;
     e.currentTarget.setAttribute('aria-pressed', filtros.pernocte);
     pintar();
-  });
-  $app.querySelector('#intro-region').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-agregar-region]');
-    if (!b) return;
-    const codigos = g.lugares.filter((L) => L.region === b.dataset.agregarRegion &&
-      (!filtros.pernocte || L.iconos.some(([a, c]) => a === 'pernocte' && c === 'ok'))).map((L) => L.codigo);
-    agregarVarios(codigos);
-    avisar(`${plural(codigos.length, 'lugar agregado', 'lugares agregados')} a tu viaje`);
-    pintar(); pintarNav('explorar');
   });
 }
 
@@ -331,70 +327,49 @@ function vistaExplorar() {
 async function vistaLugar(codigo) {
   const L = estado.porCodigo[codigo];
   if (!L) return vistaNoEncontrada();
-  const R = estado.regiones[L.region];
-  const vecinos = estado.guia.lugares.filter((x) => x.region === L.region);
-  const i = vecinos.indexOf(L);
-  const ant = vecinos[i - 1];
-  const sig = vecinos[i + 1];
   const dentro = enViaje(codigo);
-  const cred = (slot) => estado.guia.creditos[slot];
-  const creditos = L.fotos.map(cred).filter(Boolean);
-  $app.innerHTML = `<div class="pantalla con-hero">
-    <header class="ficha-hero" style="background-image:url(${img(L.fotos[0], false)})">
-      <div class="barra">
-        <button class="btn btn-icono vidrio" data-accion="volver" aria-label="Volver">${ico.volver}</button>
-        <div style="display:flex;gap:8px">
-          <button class="btn btn-icono vidrio" data-accion="compartir" aria-label="Compartir">${ico.compartir}</button>
-        </div>
-      </div>
-      <div class="info">
-        <span class="etiqueta vidrio" style="align-self:flex-start"><span class="punto" style="background:${R?.color}"></span>${esc(L.codigo)} · ${esc(R?.nombre || '')}</span>
-        <h1>${esc(L.titulo)}</h1>
-        <span class="ubic">${esc(L.ubicacion)}</span>
-      </div>
-    </header>
-    <p class="bajada">${esc(L.bajada)}</p>
+  const creditos = L.fotos.map((slot) => estado.guia.creditos[slot]).filter(Boolean);
+  const cerca = L.coord ? cercanos(L.coord, [codigo]).slice(0, 6) : [];
+  $app.innerHTML = `<div class="pantalla">
+    <header class="ficha-hero">${foto(L.fotos[0], L.titulo, false, 'eager')}</header>
+    <div class="titulo"><h1>${esc(L.titulo)}</h1><span class="ubic">${esc(L.ubicacion)}</span><p class="bajada">${esc(L.bajada)}</p></div>
     <div class="acciones-ficha">
-      <button class="btn btn-grande ${dentro ? 'btn-ok' : 'btn-cta'}" data-alternar="${L.codigo}" aria-pressed="${dentro}">${dentro ? ico.listo + ' En tu viaje' : ico.mas + ' Agregar al viaje'}</button>
-      <button class="btn" data-accion="guardar">${ico.bajar} <span id="txt-guardar">Guardar sin señal</span></button>
+      <a class="btn btn-cta" href="#/reservar">Reservar la camper</a>
+      <button class="btn ${dentro ? 'btn-ok' : ''}" data-alternar="${L.codigo}" aria-pressed="${dentro}">${textoAlternar(dentro)}</button>
     </div>
     <div class="ficha">
       <div class="principal">
         <div class="iconos">${L.iconos.map(([t, est, txt]) => `<div class="icono ${est}">${icoDato(t, est)}<span>${esc(txt)}</span></div>`).join('')}</div>
         ${L.bloques.map(([tit, txt]) => `<section class="bloque"><h2>${esc(tit)}</h2><p>${esc(txt)}</p></section>`).join('')}
-        <section class="destacada-ficha">
-          <figure class="galeria-grande">${foto(L.destacada.img, L.destacada.titulo, false)}
-            <figcaption><b>${esc(L.destacada.titulo)}</b> <span>${esc(L.destacada.sub || '')}</span></figcaption></figure>
-        </section>
-        <section class="cierre"><h3>${esc(L.fila.titulo)}</h3>
+        <figure class="galeria-grande">${foto(L.destacada.img, L.destacada.titulo, false)}
+          <figcaption><b>${esc(L.destacada.titulo)}</b> <span>${esc(L.destacada.sub || '')}</span></figcaption></figure>
+        <section class="cierre"><h2>${esc(L.fila.titulo)}</h2>
           <div class="galeria">${L.fila.items.map((it) => `<figure><div class="img">${foto(it.img, it.nombre)}</div><figcaption><b>${esc(it.nombre)}</b><span>${esc(it.texto)}</span></figcaption></figure>`).join('')}</div>
         </section>
-        ${L.cierre.map(([tit, txt]) => `<section class="cierre"><h3>${esc(tit)}</h3><p>${esc(txt)}</p></section>`).join('')}
+        ${L.cierre.map(([tit, txt]) => `<section class="cierre"><h2>${esc(tit)}</h2><p>${esc(txt)}</p></section>`).join('')}
         ${creditos.length ? `<p class="credito">Fotos: ${creditos.map((c) => c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.autor)}</a> (${esc(c.licencia)})` : `${esc(c.autor)} (${esc(c.licencia)})`).join(' · ')}</p>` : ''}
       </div>
-      <aside class="vidrio">
-        <span class="eyebrow">Datos de ruta</span>
+      <aside>
+        <h2>Para llegar</h2>
         <dl class="datos">${L.datos.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-        <div class="vecinos">
-          ${ant ? `<a class="btn btn-chico" href="#/lugar/${ant.codigo}">${ico.volver} ${esc(ant.titulo)}</a>` : ''}
-          ${sig ? `<a class="btn btn-chico" href="#/lugar/${sig.codigo}">${esc(sig.titulo)} ${ico.flecha}</a>` : ''}
-        </div>
+        ${L.coord ? `<a class="btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${L.titulo}, ${L.ubicacion.replace(/ · /g, ', ')}, Argentina`)}" target="_blank" rel="noopener">Abrir en Google Maps</a>` : ''}
+        <button class="btn" data-accion="guardar">${ico.bajar} <span id="txt-guardar">Guardar para ver sin señal</span></button>
       </aside>
     </div>
+    ${cerca.length ? `<section class="seccion"><h2>Cerca de acá</h2><div class="fila-scroll carrusel">${cerca.map(({ L: x, d }) => `<a class="postal" href="#/lugar/${x.codigo}">${foto(x.fotos[0], '')}<b>${esc(x.titulo)}</b><span class="ubic">A ${km(d)} en línea recta</span></a>`).join('')}</div></section>` : ''}
   </div>`;
   window.scrollTo(0, 0);
+  const $a = acciones(`<button class="btn btn-icono" data-accion="volver" aria-label="Volver">${ico.volver}</button><button class="btn btn-icono" data-accion="compartir" aria-label="Compartir">${ico.compartir}</button>`);
+  $a.querySelector('[data-accion=volver]').addEventListener('click', () => (history.length > 1 ? history.back() : ir('/lugares')));
+  $a.querySelector('[data-accion=compartir]').addEventListener('click', () => compartir(L.titulo, `${L.titulo}, ${L.ubicacion}`, `${location.origin}/#/lugar/${L.codigo}`));
   const $txt = $app.querySelector('#txt-guardar');
-  if (await offline.guardado(L)) $txt.textContent = 'Guardado sin señal';
-  $app.querySelector('[data-accion=volver]').addEventListener('click', () => (history.length > 1 ? history.back() : ir('/explorar')));
-  $app.querySelector('[data-accion=compartir]').addEventListener('click', () => compartir(L.titulo, `${L.titulo} · ${L.ubicacion}. Lo vi en la Guía de Ruta de Terra Campers.`, `${location.origin}/`));
   $app.querySelector('[data-accion=guardar]').addEventListener('click', async () => {
-    $txt.textContent = 'Guardando…';
     try {
-      await offline.descargar([L], (p) => { $txt.textContent = `Guardando… ${Math.round(p * 100)}%`; });
-      $txt.textContent = 'Guardado sin señal';
-      avisar('Listo: este lugar queda disponible sin señal');
-    } catch (e) { $txt.textContent = 'Guardar sin señal'; avisar(e.message); }
+      const r = await offline.descargar([L], (p) => { $txt.textContent = `Guardando ${Math.round(p * 100)}%`; });
+      $txt.textContent = r.fallidas ? 'Faltaron fotos, probá de nuevo' : 'Guardado en el teléfono';
+    } catch (e) { $txt.textContent = 'Guardar para ver sin señal'; avisar(e.message); }
   });
+  if (await offline.guardado(L)) $txt.textContent = 'Guardado en el teléfono';
 }
 
 async function compartir(titulo, texto, url) {
@@ -405,153 +380,26 @@ async function compartir(titulo, texto, url) {
   try { await navigator.clipboard.writeText(`${texto}\n${url}`); avisar('Copiado para compartir'); } catch { avisar('No se pudo copiar'); }
 }
 
-// ---------- armá tu ruta ----------
-function vistaRuta(params) {
-  const g = estado.guia;
-  const grupo = (sel) => g.regiones.map((R) => `<optgroup label="${esc(R.nombre)}">${g.lugares.filter((L) => L.region === R.id)
-    .map((L) => `<option value="${L.codigo}" ${sel === L.codigo ? 'selected' : ''}>${esc(L.titulo)}</option>`).join('')}</optgroup>`).join('');
-  const desde = params.get('desde') || '';
-  const hasta = params.get('hasta') || '';
-  $app.innerHTML = `<div class="pantalla">
-    <header class="cabecera"><img class="logo" src="/marca/logo-blanco.png" alt="Terra Campers"></header>
-    <div class="titulo"><span class="eyebrow">Armá tu ruta</span><h1>De acá hasta allá</h1>
-      <p class="bajada">Elegí el primer y el último lugar. Te mostramos las paradas que quedan en el camino, en el orden de la guía.</p></div>
-    <form class="form panel vidrio" id="ruta">
-      <label class="campo"><span>Salgo desde</span><select name="desde" required><option value="">Elegí un lugar</option>${grupo(desde)}</select></label>
-      <label class="campo"><span>Llego hasta</span><select name="hasta" required><option value="">Elegí un lugar</option>${grupo(hasta)}</select></label>
-      <label class="check"><input type="checkbox" name="dormir"><span>Mostrar solo lugares donde se puede dormir en la camper</span></label>
-    </form>
-    <div id="sugerencias" class="lista-viaje"></div>
-  </div>`;
-  const form = $app.querySelector('#ruta');
-  const pintar = () => {
-    const d = Object.fromEntries(new FormData(form));
-    const $s = $app.querySelector('#sugerencias');
-    if (!d.desde || !d.hasta) { $s.innerHTML = ''; return; }
-    history.replaceState(null, '', `#/ruta?desde=${d.desde}&hasta=${d.hasta}`);
-    const a = estado.porCodigo[d.desde].orden;
-    const b = estado.porCodigo[d.hasta].orden;
-    let tramo = g.lugares.filter((L) => L.orden >= Math.min(a, b) && L.orden <= Math.max(a, b));
-    if (a > b) tramo = tramo.reverse();
-    const extremos = new Set([d.desde, d.hasta]);
-    if (d.dormir) tramo = tramo.filter((L) => extremos.has(L.codigo) || L.iconos.some(([t, e]) => t === 'pernocte' && e === 'ok'));
-    const regiones = new Set(tramo.map((L) => L.region));
-    $s.innerHTML = `<div class="cabecera"><b>${plural(tramo.length, 'parada', 'paradas')}</b>
-        <button class="btn btn-chico btn-cta" data-accion="todas">${ico.mas} Agregar todas al viaje</button></div>
-      ${regiones.size > 1 ? '<p class="chico">La ruta cruza regiones: revisá el orden en Mi viaje, entre regiones puede haber muchos kilómetros.</p>' : ''}
-      ${tramo.map((L, i) => `<div class="parada"><span class="n">${i + 1}</span><a class="img" href="#/lugar/${L.codigo}">${foto(L.fotos[0], '')}</a>
-        <a href="#/lugar/${L.codigo}"><b>${esc(L.titulo)}</b><span class="chico">${esc(L.ubicacion)}</span></a>
-        <div class="acciones"><button class="btn btn-chico ${enViaje(L.codigo) ? 'btn-ok' : 'btn-borde'}" data-alternar="${L.codigo}" aria-pressed="${enViaje(L.codigo)}">${enViaje(L.codigo) ? ico.listo + ' En el viaje' : ico.mas + ' Agregar'}</button></div></div>`).join('')}`;
-    $s.querySelector('[data-accion=todas]').addEventListener('click', () => {
-      agregarVarios(tramo.map((L) => L.codigo));
-      avisar(`${plural(tramo.length, 'parada agregada', 'paradas agregadas')} a tu viaje`);
-      pintarNav('ruta');
-      ir('/viaje');
-    });
-  };
-  form.addEventListener('change', pintar);
-  pintar();
-}
-
-// ---------- mi viaje ----------
-const diasDe = (L) => {
-  const t = (L.datos.find(([k]) => /tiempo/i.test(k))?.[1] || '').toLowerCase();
-  if (/medio d|horas?|\bh\b/.test(t) && !/d[ií]as/.test(t)) return 0.5;
-  const m = t.match(/(\d+)(?:\s*(?:a|-|–)\s*(\d+))?\s*d[ií]a/);
-  return m ? Number(m[1]) : 1;
-};
-
-async function vistaViaje() {
-  const v = estado.viaje;
-  const lugares = v.lugares.map((c) => estado.porCodigo[c]).filter(Boolean);
-  const dias = Math.ceil(lugares.reduce((s, L) => s + diasDe(L), 0));
-  const guardados = await offline.cuantosGuardados(lugares);
-  $app.innerHTML = `<div class="pantalla">
-    <header class="cabecera"><img class="logo" src="/marca/logo-blanco.png" alt="Terra Campers">
-      ${lugares.length ? `<button class="btn btn-icono vidrio" data-accion="compartir" aria-label="Compartir el viaje">${ico.compartir}</button>` : ''}</header>
-    <div class="titulo"><span class="eyebrow">Mi viaje</span>
-      <label class="campo campo-titulo"><span>Nombre del viaje</span><input id="nombre" value="${esc(v.nombre)}" maxlength="120"></label></div>
-    ${lugares.length ? `
-    <div class="resumen"><div><b>${lugares.length}</b><span>paradas</span></div><div><b>~${dias}</b><span>días de visita</span></div><div><b>${guardados}/${lugares.length}</b><span>sin señal</span></div></div>
-    <div class="panel vidrio">
-      <div class="cabecera"><span><b>Descargar este viaje</b><br><span class="chico">Fotos y textos de tus ${lugares.length} paradas, unos ${offline.pesoEstimado(lugares.length)} MB. Hacelo con wifi antes de salir.</span></span></div>
-      <div class="progreso" id="progreso" hidden><i style="width:0%"></i></div>
-      <button class="btn ${guardados === lugares.length ? 'btn-ok' : 'btn-cta'} ancho" data-accion="descargar">${ico.bajar} ${guardados === lugares.length ? 'Viaje guardado · actualizar' : 'Descargar para usar sin señal'}</button>
-    </div>
-    <ol class="lista-viaje" id="paradas">${lugares.map((L, i) => `<li class="parada">
-      <span class="n">${i + 1}</span><a class="img" href="#/lugar/${L.codigo}">${foto(L.fotos[0], '')}</a>
-      <a href="#/lugar/${L.codigo}"><b>${esc(L.titulo)}</b><span class="chico">${esc(L.ubicacion)}</span></a>
-      <div class="acciones">
-        <button data-mover="-1" data-codigo="${L.codigo}" aria-label="Subir" ${i === 0 ? 'disabled' : ''}>${ico.arriba}</button>
-        <button data-mover="1" data-codigo="${L.codigo}" aria-label="Bajar" ${i === lugares.length - 1 ? 'disabled' : ''}>${ico.abajo}</button>
-        <button data-quitar="${L.codigo}" aria-label="Quitar">${ico.cruz}</button>
-      </div></li>`).join('')}</ol>
-    <div class="cabecera"><a class="btn btn-borde btn-chico" href="#/ruta">${ico.ruta} Sumar un tramo</a>
-      <button class="btn btn-chico" data-accion="vaciar">Empezar otro viaje</button></div>`
-    : `<div class="panel vidrio"><p class="bajada">Tu viaje está vacío. Agregá lugares desde Explorar o armá una ruta de un punto a otro.</p>
-      <a class="btn btn-cta" href="#/ruta">${ico.ruta} Armá tu ruta</a><a class="btn" href="#/explorar">${ico.explorar} Explorar lugares</a></div>`}
-  </div>`;
-  $app.querySelector('#nombre').addEventListener('change', (e) => renombrarViaje(e.target.value));
-  $app.querySelector('#paradas')?.addEventListener('click', (e) => {
-    const m = e.target.closest('[data-mover]');
-    const q = e.target.closest('[data-quitar]');
-    if (m) moverEnViaje(m.dataset.codigo, Number(m.dataset.mover));
-    else if (q) { alternarEnViaje(q.dataset.quitar); avisar('Quitado de tu viaje'); }
-    else return;
-    pintarNav('viaje');
-    vistaViaje();
-  });
-  $app.querySelector('[data-accion=descargar]')?.addEventListener('click', async (e) => {
-    const btn = e.currentTarget;
-    const $p = $app.querySelector('#progreso');
-    btn.disabled = true; $p.hidden = false;
-    try {
-      const r = await offline.descargar(lugares, (p) => { $p.firstElementChild.style.width = `${Math.round(p * 100)}%`; btn.textContent = `Descargando… ${Math.round(p * 100)}%`; });
-      avisar(r.fallidas ? `Guardado, faltaron ${r.fallidas} fotos. Probá de nuevo con mejor señal.` : 'Viaje guardado: lo podés usar sin señal');
-    } catch (er) { avisar(er.message); }
-    vistaViaje();
-  });
-  $app.querySelector('[data-accion=vaciar]')?.addEventListener('click', () => {
-    if (!confirm('¿Empezar un viaje nuevo? El actual queda guardado en tu perfil.')) return;
-    usarViaje({ nombre: 'Mi viaje', lugares: [] });
-    pintarNav('viaje');
-    vistaViaje();
-  });
-  $app.querySelector('[data-accion=compartir]')?.addEventListener('click', () => compartir(v.nombre,
-    `${v.nombre}:\n${lugares.map((L, i) => `${i + 1}. ${L.titulo} (${L.ubicacion})`).join('\n')}\n\nArmado con la Guía de Ruta de Terra Campers`, `${location.origin}/`));
-}
-
 // ---------- perfil ----------
 async function vistaPerfil(params = new URLSearchParams()) {
   const u = estado.usuario;
   let viajes = [];
   try { viajes = (await api('/itinerarios')).itinerarios; } catch { /* sin señal */ }
-  let espacio = '';
-  try {
-    const est = await navigator.storage?.estimate?.();
-    if (est?.usage) espacio = `${Math.round(est.usage / 1048576)} MB usados en este teléfono`;
-  } catch { /* opcional */ }
-  $app.innerHTML = `<div class="pantalla">
-    <header class="cabecera"><img class="logo" src="/marca/logo-blanco.png" alt="Terra Campers"></header>
-    <div class="titulo"><span class="eyebrow">Perfil</span><h1>${esc(u.nombre)} ${esc(u.apellido)}</h1><span class="chico">${esc(u.email)}</span></div>
-    <div class="panel vidrio"><span class="eyebrow">Mis viajes</span>
-      ${viajes.length ? `<div class="lista-viaje">${viajes.map((it) => `<button class="parada parada-boton" data-viaje="${it.id}">
-        <span class="n">${it.lugares.length}</span><span></span><span><b>${esc(it.nombre)}</b><span class="chico">${plural(it.lugares.length, 'parada', 'paradas')}</span></span>
-        <span class="estado ${estado.viaje.id === it.id ? 'ok' : ''}">${estado.viaje.id === it.id ? 'Abierto' : 'Abrir'}</span></button>`).join('')}</div>`
-      : '<p class="chico">Todavía no guardaste viajes. Se guardan solos cuando agregás lugares.</p>'}
-    </div>
-    <a class="ruta-card" href="#/camper"><span class="ico">${ico.camper}</span><span><b>Alquilá una camper</b><br><span class="chico">Elegí tus fechas y reservá desde acá.</span></span>${ico.flecha}</a>
-    ${esAdmin() ? `<a class="btn btn-borde" href="#/admin">Panel de administración</a>` : ''}
-    ${bloqueInstalar()}
-    <form class="panel vidrio" id="cambiar-clave"><span class="eyebrow">${params.get('clave') === 'nueva' ? 'Elegí una contraseña nueva' : 'Cambiar contraseña'}</span>
-      ${params.get('clave') === 'nueva' ? '' : '<label class="campo"><span>Contraseña actual</span><input name="actual" type="password" autocomplete="current-password"></label>'}
-      <label class="campo"><span>Contraseña nueva (mínimo 8 caracteres)</span><input name="nueva" type="password" autocomplete="new-password" minlength="8"></label>
+  const nueva = params.get('clave') === 'nueva';
+  $app.innerHTML = `<div class="pantalla angosta">
+    <div class="titulo"><h1>${esc(`${u.nombre} ${u.apellido}`.trim() || 'Tu cuenta')}</h1><span class="chico">${esc(u.email)}</span></div>
+    ${esAdmin() ? `<a class="renglon" href="#/admin"><b>Administración</b>${ico.flecha}</a>` : ''}
+    <section class="panel"><h2>Viajes guardados</h2>
+      ${viajes.length ? viajes.map((it) => `<button class="renglon" data-viaje="${it.id}"><span><b>${esc(it.nombre)}</b><span class="chico">${plural(it.lugares.length, 'parada', 'paradas')}${estado.viaje.id === it.id ? ', abierto ahora' : ''}</span></span>${ico.flecha}</button>`).join('')
+      : '<p class="chico">No tenés viajes guardados.</p>'}
+    </section>
+    <form class="panel" id="cambiar-clave"><h2>${nueva ? 'Elegí una contraseña nueva' : 'Cambiar contraseña'}</h2>
+      ${nueva ? '' : '<label class="campo"><span>Contraseña actual</span><input name="actual" type="password" autocomplete="current-password"></label>'}
+      <label class="campo"><span>Contraseña nueva (8 caracteres o más)</span><input name="nueva" type="password" autocomplete="new-password" minlength="8"></label>
       <p class="error" id="error-clave" hidden></p><button class="btn">Guardar contraseña</button></form>
-    <div class="panel vidrio">
-      ${espacio ? `<p class="chico">${espacio}</p>` : ''}
-      <button class="btn" data-accion="borrar-offline">Borrar lo descargado</button>
-      <button class="btn btn-borde" data-accion="salir">Cerrar sesión</button>
-    </div>
+    ${bloqueInstalar()}
+    <button class="btn" data-accion="borrar-offline">Borrar lo guardado sin señal</button>
+    <button class="btn" data-accion="salir">Cerrar sesión</button>
   </div>`;
   activarInstalar();
   $app.querySelector('#cambiar-clave').addEventListener('submit', async (e) => {
@@ -559,28 +407,23 @@ async function vistaPerfil(params = new URLSearchParams()) {
     try {
       await api('/auth/clave', { metodo: 'PUT', cuerpo: Object.fromEntries(new FormData(e.target)) });
       avisar('Contraseña guardada');
-      if (params.get('clave')) ir('/explorar'); else e.target.reset();
+      if (nueva) ir('/cuenta'); else e.target.reset();
     } catch (er) { mostrarError($app.querySelector('#error-clave'), er.message); }
   });
   $app.querySelectorAll('[data-viaje]').forEach((b) => b.addEventListener('click', () => {
-    const it = viajes.find((x) => String(x.id) === b.dataset.viaje);
-    usarViaje(it);
+    usarViaje(viajes.find((x) => String(x.id) === b.dataset.viaje));
     ir('/viaje');
   }));
   $app.querySelector('[data-accion=borrar-offline]').addEventListener('click', async () => {
-    if (!confirm('¿Borrar las fotos guardadas para usar sin señal?')) return;
+    if (!confirm('¿Borrar las fotos guardadas para ver sin señal?')) return;
     await caches.delete('tc-offline');
-    avisar('Descargas borradas');
-    vistaPerfil();
+    avisar('Listo, se borraron');
   });
   $app.querySelector('[data-accion=salir]').addEventListener('click', async () => {
     try { await api('/auth/salir', { metodo: 'POST' }); } catch { /* igual se cierra acá */ }
     salirLocal();
-    estado.guia = null;
-    await caches.delete('tc-datos').catch(() => {});
-    const c = await caches.open('tc-offline').catch(() => null);
-    await c?.delete('/data/guia.json');
-    ir('/');
+    usarViaje({ nombre: 'Mi viaje', lugares: [] }); // queda guardado en la cuenta
+    ir('/inicio');
   });
 }
 
@@ -607,8 +450,8 @@ async function vistaAdmin(params) {
     return dias < 60 ? `Hace ${plural(dias, 'día', 'días')}` : `Hace ${Math.round(dias / 30)} meses`;
   };
   const ROLES = ['viajero', 'operador', 'admin'];
-  const formEditar = (x) => `<form class="panel vidrio" data-editar="${x.id}">
-      <span class="eyebrow">Datos de la cuenta</span>
+  const formEditar = (x) => `<form class="panel" data-editar="${x.id}">
+      <h2>Datos de la cuenta</h2>
       <div class="form-dos">
         <label class="campo"><span>Nombre</span><input name="nombre" value="${esc(x.nombre)}" required maxlength="80"></label>
         <label class="campo"><span>Apellido</span><input name="apellido" value="${esc(x.apellido)}" maxlength="80"></label>
@@ -620,22 +463,22 @@ async function vistaAdmin(params) {
       <p class="error" hidden></p>
       <button class="btn">Guardar datos</button>
     </form>
-    <form class="panel vidrio" data-clave="${x.id}">
-      <span class="eyebrow">Contraseña</span>
+    <form class="panel" data-clave="${x.id}">
+      <h2>Contraseña</h2>
       <p class="chico">${x.tiene_clave ? 'Tiene contraseña.' : 'Todavía no tiene contraseña: no puede entrar hasta que le pongas una.'}
         Al cambiarla se cierran sus sesiones abiertas${x.id === estado.usuario.id ? ' (la tuya actual sigue abierta)' : ''}.</p>
       <label class="campo"><span>Contraseña nueva (mínimo 8 caracteres)</span><input name="clave" type="text" autocomplete="off" minlength="8" maxlength="200" required></label>
       <p class="error" hidden></p>
       <button class="btn">Poner contraseña</button>
     </form>
-    ${x.id === estado.usuario.id ? '' : `<div class="panel vidrio"><span class="eyebrow">Sesiones y cuenta</span>
+    ${x.id === estado.usuario.id ? '' : `<div class="panel"><h2>Sesiones y cuenta</h2>
       <p class="chico">${plural(Number(x.sesiones), 'sesión abierta', 'sesiones abiertas')} · alta ${fecha(x.creado_en)} · zona ${esc(x.region_interes || '—')} · origen ${esc(x.origen || '—')}</p>
       <div class="fila-acciones">
         <button class="btn btn-chico btn-borde" data-cerrar="${x.id}" ${Number(x.sesiones) ? '' : 'disabled'}>Cerrar sus sesiones</button>
         <button class="btn btn-chico btn-borde" data-borrar="${x.id}">Borrar cuenta</button>
       </div></div>`}`;
   $app.innerHTML = `<div class="pantalla">
-    <div class="titulo"><span class="eyebrow">Administración</span><h1>Usuarios</h1></div>${alquileres.solapas('usuarios')}
+    <div class="titulo"><h1>Usuarios</h1></div>${alquileres.solapas('usuarios')}
     <div class="resumen resumen-5">
       <div><b>${r.total}</b><span>registrados</span></div><div><b>${r.confirmados}</b><span>confirmados</span></div>
       <div><b>${r.promos}</b><span>aceptan promos</span></div><div><b>${r.ultimos7}</b><span>nuevos (7 días)</span></div>
@@ -696,54 +539,44 @@ async function vistaAdmin(params) {
 }
 
 function vistaNoEncontrada() {
-  $app.innerHTML = `<div class="pantalla"><div class="titulo"><span class="eyebrow">Ups</span><h1>No encontramos esa página</h1></div>
-    <a class="btn btn-cta" href="#/explorar">Volver a la guía</a></div>`;
+  $app.innerHTML = '<div class="pantalla"><div class="titulo"><h1>Esa página no existe</h1></div><a class="btn btn-cta" href="#/inicio">Ir al inicio</a></div>';
 }
 
 function vistaSinConexion() {
-  $app.innerHTML = `<section class="portada" style="background-image:url(/img/portada.webp)"><div class="contenido">
-    <span class="eyebrow">Sin señal</span><h1>No pudimos abrir la guía</h1>
-    <p class="sub">Para usarla sin señal, descargá tu viaje la próxima vez que tengas conexión.</p>
-    <button class="btn btn-cta" data-accion="reintentar">Reintentar</button></div></section>`;
+  $app.innerHTML = `<div class="pantalla"><div class="titulo"><h1>No hay conexión</h1>
+    <p class="bajada">Los lugares y viajes que guardaste en el teléfono se ven sin señal. Todavía no guardaste ninguno.</p></div>
+    <button class="btn btn-cta" data-accion="reintentar">Probar de nuevo</button></div>`;
   $app.querySelector('[data-accion=reintentar]').addEventListener('click', () => location.reload());
 }
 
 // ---------- router ----------
-const PUBLICAS = new Set(['', 'ingresar', 'revisa-tu-mail']);
+// Direcciones de la versión anterior (links en mails e íconos ya instalados).
+const ANTES = { '': 'inicio', bienvenida: 'inicio', explorar: 'lugares', ruta: 'viaje', camper: 'reservar', perfil: 'cuenta', ingresar: 'cuenta', 'revisa-tu-mail': 'cuenta' };
 
 async function enrutar() {
   const { partes, params } = leerRuta();
-  const [seccion = '', arg] = partes;
-  const u = estado.usuario;
+  const [primera = '', arg] = partes;
+  const seccion = ANTES[primera] ?? primera;
+  acciones();
+  viaje.cerrar();
+  mapaLugares?.quitar(); mapaLugares = null;
 
-  // El link para completar los datos de la reserva funciona sin cuenta.
+  // El link para completar los datos de la reserva va sin menú.
   if (seccion === 'mis-datos') { $nav.hidden = true; return alquileres.vistaMisDatos(arg); }
-
-  if (!u) {
-    pintarNav(null);
-    if (seccion === 'ingresar') return vistaIngresar(params);
-    if (seccion === 'revisa-tu-mail') return vistaRevisaMail(params);
-    if (seccion && !PUBLICAS.has(seccion)) { history.replaceState(null, '', '#/'); }
-    return vistaPortada(params);
+  pintarNav(seccion === 'lugar' ? 'lugares' : seccion);
+  if (seccion === 'reservar') return alquileres.vistaReservar();
+  if (seccion === 'cuenta') return vistaCuenta(params);
+  if (seccion === 'admin') {
+    if (!esAdmin()) return estado.usuario ? vistaNoEncontrada() : vistaCuenta(params);
+    return arg === 'usuarios' ? vistaAdmin(params) : (await alquileres.vistaPanel(partes)) || vistaNoEncontrada();
   }
-  if (PUBLICAS.has(seccion) && seccion !== 'ingresar') return ir('/explorar');
-
-  try {
-    if (!(await cargarGuia())) return ir('/');
-  } catch {
-    return vistaSinConexion();
-  }
-  if (seccion === 'bienvenida') { $nav.hidden = true; return vistaBienvenida(); }
-  pintarNav(seccion === 'lugar' ? 'explorar' : seccion);
+  try { await cargarGuia(); } catch { return vistaSinConexion(); }
   switch (seccion) {
-    case 'explorar': return vistaExplorar();
+    case 'inicio': return vistaInicio();
+    case 'guia': return vistaGuia(params);
+    case 'lugares': return vistaLugares(params);
     case 'lugar': return vistaLugar(arg);
-    case 'ruta': return vistaRuta(params);
-    case 'viaje': return vistaViaje();
-    case 'perfil': return vistaPerfil(params);
-    case 'camper': return alquileres.vistaCamper();
-    case 'admin': return arg === 'usuarios' ? vistaAdmin(params) : (await alquileres.vistaPanel(partes)) || vistaNoEncontrada();
-    case 'ingresar': return ir('/explorar');
+    case 'viaje': return viaje.vistaViaje();
     default: return vistaNoEncontrada();
   }
 }
@@ -754,15 +587,19 @@ window.addEventListener('hashchange', () => {
   enrutar().then(() => { if (s !== ultimaSeccion && s !== 'lugar') window.scrollTo(0, 0); ultimaSeccion = s; });
 });
 
+// Con cuenta y sin viaje en este teléfono, trae el último guardado; si hay uno en el teléfono, lo sube.
+async function recuperarViaje() {
+  if (!estado.usuario) return;
+  if (estado.viaje.lugares.length) return sincronizarViaje();
+  try {
+    const { itinerarios } = await api('/itinerarios');
+    if (itinerarios[0]) usarViaje(itinerarios[0]);
+  } catch { /* sin señal */ }
+}
+
 async function iniciar() {
   await cargarUsuario();
-  // Al confirmar el mail se recupera el viaje guardado en el servidor si en este teléfono no hay ninguno.
-  if (estado.usuario && !estado.viaje.lugares.length) {
-    try {
-      const { itinerarios } = await api('/itinerarios');
-      if (itinerarios[0]) usarViaje(itinerarios[0]);
-    } catch { /* sin señal */ }
-  } else sincronizarViaje();
+  await recuperarViaje();
   await enrutar();
   ultimaSeccion = leerRuta().partes[0];
 }

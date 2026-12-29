@@ -3,10 +3,10 @@ import { api } from './api.js';
 import { ico } from './iconos.js';
 import { calendario, sumar, fechaAr } from './calendario.js';
 
-let $app, esc, avisar, ir, estado, logo;
-export function preparar(x) { ({ $app, esc, avisar, ir, estado } = x); logo = '<header class="cabecera"><img class="logo" src="/marca/logo-blanco.png" alt="Terra Campers"></header>'; }
+let $app, esc, avisar, ir, estado;
+export function preparar(x) { ({ $app, esc, avisar, ir, estado } = x); }
 
-const plata = (n, m = 'ARS') => (n === null || n === undefined || n === '' ? 'A confirmar' : `${m === 'USD' ? 'USD ' : '$'}${Number(n).toLocaleString('es-AR', { maximumFractionDigits: 2 })}`);
+export const plata = (n, m = 'ARS') => (n === null || n === undefined || n === '' ? 'A confirmar' : `${m === 'USD' ? 'USD ' : '$'}${Number(n).toLocaleString('es-AR', { maximumFractionDigits: 2 })}`);
 const ESTADOS = {
   pedida: ['Por confirmar', 'aviso'], confirmada: ['Confirmada', 'ok'], cancelada: ['Cancelada', ''],
 };
@@ -14,9 +14,9 @@ const chapa = (e, t) => `<span class="estado ${ESTADOS[e][1]}">${t || ESTADOS[e]
 const campo = (n, t, v = '', x = '') => `<label class="campo"><span>${t}</span><input name="${n}" value="${esc(v ?? '')}" ${x}></label>`;
 const elegir = (n, t, v, ops) => `<label class="campo"><span>${t}</span><select name="${n}">${ops.map(([k, d]) => `<option value="${k}" ${String(v) === String(k) ? 'selected' : ''}>${d}</option>`).join('')}</select></label>`;
 const dos = (...x) => `<div class="form-dos">${x.join('')}</div>`;
-const caja = (t, h, x = '') => `<section class="panel vidrio" ${x}>${t ? `<h2 class="eyebrow">${t}</h2>` : ''}${h}</section>`;
+const caja = (t, h, x = '') => `<section class="panel" ${x}>${t ? `<h2>${t}</h2>` : ''}${h}</section>`;
 const cargando = () => { $app.innerHTML = '<div class="pantalla"><p class="chico">Cargando…</p></div>'; };
-const fallo = (e) => { $app.innerHTML = `<div class="pantalla">${logo}<p class="error">${esc(e.message)}</p></div>`; };
+const fallo = (e) => { $app.innerHTML = `<div class="pantalla"><p class="error">${esc(e.message)}</p></div>`; };
 const datosDe = (form) => Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]));
 // Deshabilita el botón mientras trabaja y muestra el error al lado.
 async function trabajar(btn, f, $err) {
@@ -60,22 +60,49 @@ function leerInquilino(form) {
 }
 
 // ---------- reservar ----------
-export async function vistaCamper() {
+// Los pedidos hechos sin cuenta quedan anotados en este teléfono con su link personal.
+const leerPedidos = () => { try { return JSON.parse(localStorage.getItem('tc-pedidos')) || []; } catch { return []; } };
+const guardarPedidos = (l) => { try { localStorage.setItem('tc-pedidos', JSON.stringify(l)); } catch { /* sin almacenamiento */ } };
+const TEXTO = { pedida: 'Falta que confirmemos', confirmada: 'Confirmada', cancelada: 'Cancelada' };
+
+async function misReservas(hoy) {
+  const [cuenta, locales] = await Promise.all([
+    estado.usuario ? api('/pedidos').then((x) => x.reservas).catch(() => []) : [],
+    Promise.all(leerPedidos().filter((x) => x.hasta >= hoy).map(async (x) => {
+      try { const r = await api(`/mis-datos/${x.token}`); return { ...x, estado: r.estado, completo: r.completo, total: r.reserva.total, moneda: r.reserva.moneda }; }
+      // El link se renueva cuando mandamos otro desde el panel, y deja de servir al cancelar.
+      catch (e) { return { ...x, vencido: e.status === 404 }; }
+    })),
+  ]);
+  const deCuenta = cuenta.filter((x) => !locales.some((y) => y.numero === x.numero && !y.vencido)).map((x) => ({ ...x, desde: x.retiro_fecha, hasta: x.devolucion_fecha }));
+  return [...locales.filter((x) => !(x.vencido && deCuenta.some((y) => y.numero === x.numero))), ...deCuenta];
+}
+const filaPedido = (x) => `<div class="fila"><span><b>${fechaAr(x.desde)} al ${fechaAr(x.hasta)}</b><span class="chico">${esc(x.numero)}${x.total === undefined ? '' : `, ${plata(x.total, x.moneda)}`}</span></span>
+  ${x.estado ? chapa(x.estado, TEXTO[x.estado]) : '<span class="estado">Escribinos para ver cómo está</span>'}
+  ${x.token && x.estado && x.estado !== 'cancelada' ? `<a class="btn btn-chico" href="#/mis-datos/${esc(x.token)}">${x.completo ? 'Ver mis datos' : 'Cargar datos del contrato'}</a>` : ''}</div>`;
+
+export async function vistaReservar() {
   cargando();
-  let d, mias;
-  try { [d, { reservas: mias }] = await Promise.all([api('/pedidos/disponibilidad'), api('/pedidos')]); } catch (e) { return fallo(e); }
-  const TEXTO = { pedida: 'Esperando confirmación', confirmada: 'Confirmada', cancelada: 'Cancelada' };
-  $app.innerHTML = `<div class="pantalla">${logo}
-    <div class="titulo"><span class="eyebrow">Terra Campers</span><h1>Tu casa sobre ruedas</h1></div>
-    ${mias.length ? caja('Mis reservas', `<div class="lista-viaje">${mias.map((x) => `<div class="fila"><span><b>${fechaAr(x.retiro_fecha)} al ${fechaAr(x.devolucion_fecha)}</b><span class="chico">${x.numero} · ${x.dias} días · ${plata(x.total, x.moneda)}</span></span>
-      ${chapa(x.estado, TEXTO[x.estado])}</div>`).join('')}</div>`) : ''}
+  let d;
+  try { d = await api('/pedidos/disponibilidad'); } catch (e) { return fallo(e); }
+  const mias = await misReservas(d.hoy || new Date().toISOString().slice(0, 10));
+  const u = estado.usuario;
+  const precios = [['Por día', plata(d.precio_dia, d.moneda)], ...(d.limpieza ? [['Limpieza final', plata(d.limpieza, d.moneda)]] : []), ['Garantía, se devuelve', plata(d.garantia, d.moneda)],
+    ['Kilómetros', d.km_por_dia ? `${d.km_por_dia} por día` : 'Libres'], ['Mínimo', `${d.minimo_dias} ${d.minimo_dias === 1 ? 'día' : 'días'}`], ['Se retira en', esc(d.lugar || 'A coordinar')]];
+  $app.innerHTML = `<div class="pantalla angosta">
+    <div class="titulo"><h1>Reservar la camper</h1>${d.vehiculo ? `<p class="bajada">${esc(d.vehiculo)}</p>` : ''}</div>
+    ${mias.length ? caja('Tus reservas', mias.map(filaPedido).join('')) : ''}
     ${d.abiertas ? `<form id="reservar" class="form-ancho" novalidate>
-      ${caja('1. Elegí las fechas', `<p class="chico">Tocá el día de retiro y después el de devolución. Mínimo ${d.minimo_dias} días.</p><div id="cal"></div><div class="datos" id="cuenta" hidden></div>`)}
-      <div id="resto" hidden>${caja('2. Tus datos', `<p class="chico">Los usamos solo para el contrato, el seguro y para habilitarte a manejar.</p>${camposInquilino({ nombre: `${estado.usuario.nombre} ${estado.usuario.apellido}`.trim(), email: estado.usuario.email })}`)}
-      ${caja('3. Quién maneja', bloqueConductores({}))}
-      ${caja('4. Últimos detalles', `${campo('mascotas', '¿Cuántas mascotas viajan?', '0', 'type="number" min="0" max="5"')}${campo('notas', '¿Algo que tengamos que saber? (opcional)', '', 'maxlength="500"')}
-        <p class="error" id="error" hidden></p><button class="btn btn-cta ancho" type="submit">Pedir la reserva</button><p class="chico">Todavía no pagás nada. Te confirmamos, y el contrato lo firmamos en papel el día del retiro.</p>`)}</div></form>`
-    : `<p class="bajada">En este momento no estamos tomando reservas online. Te avisamos apenas haya fechas.</p><a class="btn btn-cta" href="#/explorar">Seguir explorando</a>`}
+      ${caja('¿Qué días?', '<p class="chico">Tocá el día de retiro y después el de devolución.</p><div id="cal"></div><div class="datos" id="cuenta" hidden></div>')}
+      <div id="resto" hidden>${caja('Tus datos de contacto', `${campo('nombre', 'Nombre y apellido', u ? `${u.nombre} ${u.apellido}`.trim() : '', 'required autocomplete="name" maxlength="120"')}
+        ${campo('telefono', 'WhatsApp', '', 'type="tel" required autocomplete="tel" maxlength="40"')}
+        ${campo('email', 'Mail', u?.email, 'type="email" inputmode="email" required autocomplete="email" maxlength="190"')}
+        ${campo('mascotas', 'Mascotas que viajan', '0', 'type="number" inputmode="numeric" min="0" max="5"')}
+        ${campo('notas', '¿Algo que tengamos que saber? (opcional)', '', 'maxlength="500"')}
+        <p class="error" id="error" hidden></p><button class="btn btn-cta ancho" type="submit">Pedir estas fechas</button>
+        <p class="chico">No pagás nada ahora. Te escribimos para confirmar.</p>`)}</div></form>
+      ${caja('Precio y condiciones', `<div class="datos">${precios.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join('')}</div>`)}`
+    : '<p class="bajada">Ahora no estamos tomando reservas por la web. Escribinos por Instagram, <a href="https://www.instagram.com/terracampers" target="_blank" rel="noopener">@terracampers</a>, y vemos fechas.</p><a class="btn" href="#/lugares">Ver lugares</a>'}
   </div>`;
   if (!d.abiertas) return;
   let desde = ''; let hasta = '';
@@ -95,19 +122,23 @@ export async function vistaCamper() {
       const dias = Math.max(1, Math.ceil((horas - 1) / 24));
       $c.innerHTML = [['Retiro', `${fechaAr(a)}, ${d.retiro_hora} h`], ['Devolución', `${fechaAr(b)}, ${d.devolucion_hora} h`], ['Lugar', esc(d.lugar || 'A coordinar')],
         [`${dias} días a ${plata(d.precio_dia, d.moneda)}`, plata(dias * d.precio_dia, d.moneda)], ...(d.limpieza ? [['Limpieza final', plata(d.limpieza, d.moneda)]] : []),
-        ['<b>Total</b>', `<b>${plata(dias * d.precio_dia + (d.limpieza || 0), d.moneda)}</b>`], ['Garantía (se devuelve)', plata(d.garantia, d.moneda)], ['Kilometraje', d.km_por_dia ? `${d.km_por_dia} km por día` : 'Libre']]
+        ['<b>Total</b>', `<b>${plata(dias * d.precio_dia + (d.limpieza || 0), d.moneda)}</b>`], ]
         .map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join('');
     },
   });
   const form = $app.querySelector('#reservar');
-  activarConductores(form);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const x = datosDe(form);
     trabajar(form.querySelector('[type=submit]'), async () => {
-      await api('/pedidos', { metodo: 'POST', cuerpo: { desde, hasta, mascotas: x.mascotas, notas: x.notas, inquilino: leerInquilino(form) } });
-      avisar('¡Reserva pedida! Te confirmamos a la brevedad.');
-      await vistaCamper(); window.scrollTo(0, 0);
+      const r = await api('/pedidos', { metodo: 'POST', cuerpo: { desde, hasta, ...x } });
+      guardarPedidos([...leerPedidos(), { numero: r.numero, token: r.token, desde, hasta }]);
+      $app.innerHTML = `<div class="pantalla angosta"><div class="titulo"><h1>Recibimos tu pedido</h1>
+        <p class="bajada">Del ${fechaAr(desde)} al ${fechaAr(hasta)}. Te escribimos por WhatsApp o mail para confirmarlo. Tu número es ${esc(r.numero)}.</p></div>
+        <section class="panel"><h2>Datos para el contrato</h2><p>DNI, licencia y quiénes manejan. Los podés cargar ahora o cuando te confirmemos, desde Reservar.</p>
+        <a class="btn btn-cta" href="#/mis-datos/${esc(r.token)}">Cargarlos ahora</a></section>
+        <a class="renglon" href="#/viaje"><span><b>Armar el recorrido</b><span class="chico">Marcá de dónde salís y mirá qué hay cerca.</span></span>${ico.flecha}</a></div>`;
+      window.scrollTo(0, 0);
     }, form.querySelector('#error'));
   });
 }
@@ -119,14 +150,14 @@ export async function vistaMisDatos(token) {
   let d;
   try { d = await api(base); } catch (e) { return fallo(e); }
   const r = d.reserva;
-  $app.innerHTML = `<div class="pantalla angosta">${logo}<div class="titulo"><span class="eyebrow">Reserva ${esc(d.numero)}</span><h1>${esc(d.vehiculo || 'Tu camper')}</h1></div>
+  $app.innerHTML = `<div class="pantalla angosta"><div class="titulo"><h1>Datos para el contrato</h1><span class="chico">Reserva ${esc(d.numero)}${d.vehiculo ? `, ${esc(d.vehiculo)}` : ''}</span></div>
     ${caja('Tu alquiler', `<div class="datos">${[['Retiro', `${fechaAr(r.retiro_fecha)}, ${esc(r.retiro_hora)} h`], ['Devolución', `${fechaAr(r.devolucion_fecha)}, ${esc(r.devolucion_hora)} h`], ['Lugar', esc(r.retiro_lugar || 'A coordinar')], ['Total', plata(r.total, r.moneda)], ['Garantía', plata(r.garantia, r.moneda)]].map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join('')}</div>`)}
     <form id="datos" class="form-ancho" novalidate>${caja('Tus datos', `<p class="chico">Los usamos solo para el contrato, el seguro y para habilitarte a manejar. El contrato lo firmamos en papel el día del retiro.</p>${camposInquilino(d.inquilino)}`)}${caja('Quién maneja', bloqueConductores(d.inquilino))}
     <p class="error" id="error" hidden></p><button class="btn btn-cta ancho" type="submit">Guardar mis datos</button></form></div>`;
   const form = $app.querySelector('#datos'); activarConductores(form);
   form.addEventListener('submit', (e) => { e.preventDefault(); trabajar(form.querySelector('[type=submit]'), async () => {
     await api(base, { metodo: 'PUT', cuerpo: leerInquilino(form) });
-    $app.innerHTML = `<div class="pantalla angosta">${logo}${caja('¡Listo!', '<p>Recibimos tus datos. El día del retiro traé tu DNI y tu licencia: ahí firmamos el contrato.</p>')}</div>`; window.scrollTo(0, 0);
+    $app.innerHTML = `<div class="pantalla angosta"><div class="titulo"><h1>Datos guardados</h1><p class="bajada">El día del retiro traé tu DNI y tu licencia. Ahí firmamos el contrato en papel.</p></div><a class="btn" href="#/reservar">Ver mi reserva</a></div>`; window.scrollTo(0, 0);
   }, form.querySelector('#error')); });
 }
 
@@ -134,7 +165,7 @@ export async function vistaMisDatos(token) {
 const SOLAPAS = [['', 'Inicio'], ['reservas', 'Reservas'], ['fechas', 'Disponibilidad'], ['seguro', 'Seguro'], ['datos', 'Datos y precios'], ['usuarios', 'Usuarios'], ['mail', 'Mail']];
 export const solapas = (actual) => `<nav class="fila-scroll solapas" aria-label="Administración">${SOLAPAS.filter(([id]) => estado.usuario.rol === 'admin' || !['datos', 'usuarios', 'seguro', 'mail'].includes(id))
   .map(([id, n]) => `<a class="chip" href="#/admin${id ? `/${id}` : ''}" ${actual === id ? 'aria-pressed="true" aria-current="page"' : ''}>${n}</a>`).join('')}</nav>`;
-const marco = (id, titulo, html, accion = '') => { $app.innerHTML = `<div class="pantalla"><div class="cabecera"><div class="titulo"><span class="eyebrow">Administración</span><h1>${titulo}</h1></div>${accion}</div>${solapas(id)}${html}</div>`; };
+const marco = (id, titulo, html, accion = '') => { $app.innerHTML = `<div class="pantalla"><div class="cabecera"><div class="titulo"><h1>${titulo}</h1></div>${accion}</div>${solapas(id)}${html}</div>`; };
 const filaReserva = (x) => `<a class="fila" href="#/admin/reservas/${x.id}"><span><b>${esc(x.inquilino?.nombre || 'Sin nombre')}</b><span class="chico">${fechaAr(x.retiro_fecha)} al ${fechaAr(x.devolucion_fecha)} · ${x.numero} · ${plata(x.total, x.datos.moneda)}</span></span>${chapa(x.estado)}</a>`;
 
 export async function vistaPanel(partes) {

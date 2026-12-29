@@ -86,25 +86,33 @@ export async function enviar(para, asunto, html, textoPlano) {
 
 export function mailConfirmar(usuario, link) {
   const html = plantilla({
-    titulo: `Hola, ${esc(usuario.nombre)}`,
-    texto: 'Tu cuenta ya está lista. Confirmá tu mail para poder recuperarla si te olvidás la contraseña.',
+    titulo: usuario.nombre ? `Hola, ${esc(usuario.nombre)}` : 'Tu cuenta está lista',
+    texto: 'Confirmá tu mail para poder recuperarla si te olvidás la contraseña.',
     boton: 'Confirmar mi mail',
     link,
     pie: `El link vence en ${config.linkHoras} horas. Si no te registraste, ignorá este mail.`,
   });
   return enviar(usuario.email, 'Confirmá tu mail · Terra Campers', html,
-    `Hola, ${usuario.nombre}. Confirmá tu mail: ${link}`);
+    `Confirmá tu mail: ${link}`);
 }
 
 export function mailIngresar(usuario, link) {
   const html = plantilla({
     titulo: 'Tu link para entrar',
-    texto: 'Tocá el botón para entrar a la Guía de Ruta. Después podés elegir una contraseña nueva en Perfil.',
-    boton: 'Entrar a la guía',
+    texto: 'Tocá el botón para entrar. Después podés elegir una contraseña nueva en Cuenta.',
+    boton: 'Entrar',
     link,
     pie: `El link sirve una sola vez y vence en ${config.linkHoras} horas. Si no lo pediste, ignorá este mail.`,
   });
-  return enviar(usuario.email, 'Tu link para entrar · Terra Campers', html, `Entrá a la Guía de Ruta: ${link}`);
+  return enviar(usuario.email, 'Tu link para entrar · Terra Campers', html, `Entrá a Terra Campers: ${link}`);
+}
+
+export function mailGuia(email) {
+  const link = `${config.baseUrl}/api/guia/guia-terra-campers.pdf`;
+  return enviar(email, 'La guía en PDF · Terra Campers', plantilla({
+    titulo: 'Acá está la guía', texto: 'Los lugares para recorrer Argentina en camper, con dónde dormir y cómo está el camino. Bajala con wifi antes de salir.',
+    boton: 'Bajar la guía', link, pie: `Si querés alquilar la camper, las fechas libres están en ${config.baseUrl}`,
+  }), `La guía en PDF: ${link}`);
 }
 
 export const mailPrueba = (para) => enviar(para, 'Prueba de mail · Terra Campers', plantilla({

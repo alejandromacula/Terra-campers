@@ -110,6 +110,8 @@ const COLUMNAS_NUEVAS = [
   ['usuarios', 'clave_hash', 'VARCHAR(200) NULL'],
   // Último uso de la app con la sesión abierta (ultimo_login solo cambia al iniciar sesión).
   ['usuarios', 'ultima_actividad', 'DATETIME NULL'],
+  // De dónde sale el viaje: { nombre, lat, lng }.
+  ['itinerarios', 'inicio', 'JSON NULL'],
 ];
 
 export async function migrar() {

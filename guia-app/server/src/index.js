@@ -5,10 +5,11 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { migrar } from './db.js';
-import { cargarUsuario, requiereSesion, prepararAdmins } from './auth.js';
+import { cargarUsuario, prepararAdmins } from './auth.js';
 import { cargarInicial } from './inicial.js';
 import { ErrorDatos } from './contrato-datos.js';
 import rutasAuth from './routes/auth.js';
+import rutasGuia from './routes/guia.js';
 import rutasItinerarios from './routes/itinerarios.js';
 import rutasAdmin from './routes/admin.js';
 import { panel as rutasAlquiler, publicas as rutasDatos, pedidos as rutasPedidos } from './routes/alquileres.js';
@@ -23,7 +24,7 @@ app.use((req, res, next) => {
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'X-Frame-Options': 'DENY',
-    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob: https://wms.ign.gob.ar https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
   });
   next();
 });
@@ -33,15 +34,16 @@ app.use(cargarUsuario);
 
 app.get('/api/salud', (_req, res) => res.json({ ok: true }));
 app.use('/api/auth', rutasAuth);
+app.use('/api/guia', rutasGuia);
 app.use('/api/itinerarios', rutasItinerarios);
 app.use('/api/admin', rutasAdmin);
 app.use('/api/alquileres', rutasAlquiler);
 app.use('/api/mis-datos', rutasDatos);
 app.use('/api/pedidos', rutasPedidos);
 
-// El contenido de la guía solo para cuentas confirmadas: es lo que se da a cambio del mail.
-app.get('/data/guia.json', requiereSesion, (_req, res) => {
-  res.set('Cache-Control', 'private, no-cache');
+// Los lugares se ven sin cuenta.
+app.get('/data/guia.json', (_req, res) => {
+  res.set('Cache-Control', 'no-cache');
   res.sendFile(path.join(raiz, 'data', 'guia.json'));
 });
 
@@ -67,4 +69,4 @@ if (!fs.existsSync(path.join(raiz, 'data', 'guia.json'))) {
 await migrar();
 await cargarInicial();
 await prepararAdmins();
-app.listen(config.port, () => console.log(`Guía de Ruta en ${config.baseUrl} (puerto ${config.port})`));
+app.listen(config.port, () => console.log(`Terra Campers en ${config.baseUrl} (puerto ${config.port})`));

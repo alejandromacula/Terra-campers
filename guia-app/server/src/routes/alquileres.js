@@ -175,7 +175,7 @@ async function porToken(req) {
 publicas.get('/:token', envolver(async (req, res) => {
   const f = await porToken(req);
   const { retiro_fecha, retiro_hora, retiro_lugar, devolucion_fecha, devolucion_hora, moneda, garantia } = f.datos;
-  res.json({ numero: numeroContrato(f), vehiculo: (await leerConfig()).vehiculo.modelo, inquilino: f.inquilino,
+  res.json({ numero: numeroContrato(f), estado: f.estado, completo: !!(f.inquilino.dni && f.inquilino.conductores?.length), vehiculo: (await leerConfig()).vehiculo.modelo, inquilino: f.inquilino,
     reserva: { retiro_fecha, retiro_hora, retiro_lugar, devolucion_fecha, devolucion_hora, moneda, garantia, ...calcular(f.datos) } });
 }));
 publicas.put('/:token', envolver(async (req, res) => {
@@ -185,9 +185,9 @@ publicas.put('/:token', envolver(async (req, res) => {
   res.json({ ok: true });
 }));
 
-// ---------- reservas desde la app (cualquier usuario con cuenta) ----------
+// ---------- reservas desde la app (con o sin cuenta) ----------
 export const pedidos = Router();
-pedidos.use(requiereSesion, (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+pedidos.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
 pedidos.get('/disponibilidad', envolver(async (_req, res) => {
   const [a, { valores: v, vehiculo }] = await Promise.all([leerReservas(), leerConfig()]);
@@ -205,7 +205,7 @@ pedidos.get('/disponibilidad', envolver(async (_req, res) => {
   });
 }));
 
-pedidos.get('/', envolver(async (req, res) => {
+pedidos.get('/', requiereSesion, envolver(async (req, res) => {
   const [filas] = await pool.query(`SELECT ${COLUMNAS} FROM reservas WHERE usuario_id = ? ORDER BY retiro_fecha DESC`, [req.usuario.id]);
   res.json({ reservas: filas.map((f) => {
     const { id, numero, estado, retiro_fecha, devolucion_fecha, dias, total, saldo, datos } = resumen({ ...f, datos: json(f.datos), inquilino: json(f.inquilino) });
@@ -225,9 +225,15 @@ pedidos.post('/', limitar(8, 60), envolver(async (req, res) => {
   if (a.hasta && hasta > a.hasta) throw new ErrorDatos('Esas fechas todavía no están habilitadas.');
   if (await uno('SELECT 1 FROM bloqueos WHERE desde < ? AND hasta >= ? LIMIT 1', [hasta, desde])) throw new ErrorDatos('Esas fechas ya están ocupadas. Elegí otras.', 409);
   await chocaCon(desde, hasta, 0, true);
-  const q = limpiarInquilino(req.body.inquilino, { completo: true, reserva: d });
-  const [r] = await pool.query("INSERT INTO reservas (usuario_id, estado, retiro_fecha, devolucion_fecha, datos, inquilino) VALUES (?,'pedida',?,?,?,?)",
-    [req.usuario.id, desde, hasta, JSON.stringify(d), JSON.stringify(q)]);
+  // Para pedir alcanza con el contacto. Los datos del contrato se completan después, con el link.
+  const { nombre, telefono, email } = req.body;
+  const q = limpiarInquilino({ nombre, telefono, email });
+  if (!q.nombre) throw new ErrorDatos('Escribí tu nombre.');
+  if (q.telefono.replace(/\D/g, '').length < 8) throw new ErrorDatos('Revisá el WhatsApp, con el código de área.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(q.email)) throw new ErrorDatos('Revisá el mail, parece que falta algo.');
+  const token = aleatorio();
+  const [r] = await pool.query("INSERT INTO reservas (usuario_id, estado, retiro_fecha, devolucion_fecha, datos, inquilino, link_hash, link_expira) VALUES (?,'pedida',?,?,?,?,?,?)",
+    [req.usuario?.id ?? null, desde, hasta, JSON.stringify(d), JSON.stringify(q), sha256(token), new Date(`${hasta}T23:59:59Z`)]);
   if (await hayMail()) mandar(mailReservaNueva({ id: r.insertId, nombre: q.nombre, desde, hasta }));
-  res.json({ id: r.insertId });
+  res.json({ id: r.insertId, numero: numeroContrato({ id: r.insertId, retiro_fecha: desde }), token });
 }));
