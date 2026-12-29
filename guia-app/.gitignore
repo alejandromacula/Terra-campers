@@ -2,7 +2,6 @@ node_modules/
 server/node_modules/
 public/img/
 public/data/
-public/icons/
 public/marca/
 .env
 privado/

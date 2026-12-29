@@ -5,9 +5,9 @@ import { estado, cargarGuia } from './estado.js';
 import { ico } from './iconos.js';
 import { GUIAS } from './guias.js';
 
-const PANTALLA = { explorar: 'Explorar', lugar: 'Página de un lugar', viaje: 'Mi viaje', reservar: 'Reservar', perfil: 'Perfil', guia: 'Landing de una guía', datos: 'Datos del contrato', '': 'Otra' };
+const PANTALLA = { explorar: 'Explorar', lugar: 'Página de un lugar', viaje: 'Mi viaje', recomendar: 'Recomendame a dónde ir', reservar: 'Reservar', perfil: 'Perfil', guia: 'Landing de una guía', datos: 'Datos del contrato', '': 'Otra' };
 const APARATO = { iphone: 'iPhone', android: 'Android', compu: 'Computadora', otro: 'Otro' };
-const ACCION = { instalar: 'Agregar al inicio', guardar: 'Agregó a favoritos', fui: 'Marcó que fue', sumar: 'Sumó al viaje', compartir: 'Compartió', comentar: 'Comentó', buscar: 'Buscó', sin_resultado: 'Buscó y no encontró', sin_senal: 'Guardó para ver sin señal', registro: 'Se registró', guia_mail: 'Dejó el mail por la guía', guia_pdf: 'Abrió el PDF', reserva: 'Pidió una reserva', recorrido: 'Recorrido guiado', azar: 'Pidió un lugar al azar', mapa_externo: 'Abrió Google Maps', instagram: 'Fue a Instagram' };
+const ACCION = { recomendar: 'Pidió una recomendación', instalar: 'Agregar al inicio', guardar: 'Agregó a favoritos', fui: 'Marcó que fue', sumar: 'Sumó al viaje', compartir: 'Compartió', comentar: 'Comentó', buscar: 'Buscó', sin_resultado: 'Buscó y no encontró', sin_senal: 'Guardó para ver sin señal', registro: 'Se registró', guia_mail: 'Dejó el mail por la guía', guia_pdf: 'Abrió el PDF', reserva: 'Pidió una reserva', recorrido: 'Recorrido guiado', azar: 'Pidió un lugar al azar', mapa_externo: 'Abrió Google Maps', instagram: 'Fue a Instagram' };
 const n0 = (x) => Math.round(x).toLocaleString('es-AR');
 const n1 = (x) => x.toLocaleString('es-AR', { maximumFractionDigits: 1 });
 const tiempo = (s) => { const x = Math.round(s); return x < 60 ? `${x} s` : x < 3600 ? `${Math.floor(x / 60)} min${x % 60 && x < 600 ? ` ${x % 60} s` : ''}` : `${Math.floor(x / 3600)} h ${Math.round((x % 3600) / 60)} min`; };

@@ -5,8 +5,8 @@ import { limitar, requiereRol } from '../auth.js';
 
 const ID = /^[0-9a-f-]{32,36}$/i;
 // pantalla: se vio una pantalla · sigue: volvió a la misma después de cambiar de app (suma tiempo, no una vista más).
-const TIPOS = new Set(['pantalla', 'sigue', 'guardar', 'fui', 'sumar', 'compartir', 'comentar', 'buscar', 'sin_resultado', 'sin_senal', 'registro', 'guia_mail', 'guia_pdf', 'reserva', 'recorrido', 'azar', 'mapa_externo', 'instagram', 'instalar']);
-const PANTALLAS = new Set(['explorar', 'lugar', 'viaje', 'reservar', 'perfil', 'guia', 'datos', '']);
+const TIPOS = new Set(['pantalla', 'sigue', 'guardar', 'fui', 'sumar', 'compartir', 'comentar', 'buscar', 'sin_resultado', 'sin_senal', 'registro', 'guia_mail', 'guia_pdf', 'reserva', 'recorrido', 'azar', 'mapa_externo', 'instagram', 'instalar', 'recomendar']);
+const PANTALLAS = new Set(['explorar', 'recomendar', 'lugar', 'viaje', 'reservar', 'perfil', 'guia', 'datos', '']);
 const MESES_GUARDADOS = 24;
 const HORA_AR = 3; // Argentina no cambia la hora: siempre UTC-3
 const texto = (x, n) => String(x ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);

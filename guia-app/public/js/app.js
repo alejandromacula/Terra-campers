@@ -10,6 +10,7 @@ import * as viaje from './viaje.js';
 import * as lugar from './lugar.js';
 import { crearMapa, cerrarChicos, mapaChico } from './mapa.js';
 import { vistaGuia } from './guias.js';
+import { vistaRecomendar } from './recomendar.js';
 import * as cuenta from './cuenta.js';
 import { limpiarDireccion, llegarPor, medir, verPantalla } from './medir.js';
 import { vistaEstadisticas } from './estadisticas.js';
@@ -151,7 +152,7 @@ function vistaCuenta(params) {
   form.addEventListener('submit', async (e) => { e.preventDefault(); if (await cuenta.enviarCuenta(form, crear)) ir(esAdmin() ? '/admin' : '/perfil'); });
   form.querySelector('#olvide')?.addEventListener('click', async () => {
     try {
-      if (!(await api('/auth/opciones')).mail) return mostrarError($err, 'Escribinos por Instagram (@terracampers) y te ayudamos a entrar.');
+      if (!(await api('/auth/opciones')).mail) return mostrarError($err, 'Escribinos por Instagram (@Terra_Campers) y te ayudamos a entrar.');
       if (!EMAIL.test(mail())) return mostrarError($err, 'Escribí tu mail arriba y volvé a tocar.');
       await api('/auth/recuperar', { metodo: 'POST', cuerpo: { email: mail() } });
       form.innerHTML = `<h2>Revisá tu mail</h2><p>Si hay una cuenta con ${esc(mail())}, te llega un link para entrar y elegir otra contraseña. Dura 48 horas. Si no aparece, fijate en Spam.</p>`;
@@ -184,7 +185,8 @@ function vistaExplorar(params) {
     <div class="cabecera filtros"><div class="fila-scroll"><button class="chip" data-filtro="pernocte" aria-pressed="${filtros.pernocte}">Se puede dormir en casa rodante</button>
       <button class="chip" data-filtro="guardados" aria-pressed="${filtros.guardados}">Favoritos</button></div>
       <button class="btn btn-chico" id="ver-mapa" aria-pressed="${filtros.mapa}"></button></div>
-    <button class="renglon azar" id="azar">${ico.dado}<span><b>¿No sabés a dónde ir?</b><span class="chico">Te tiramos un lugar al azar</span></span>${ico.flecha}</button>
+    <div class="no-se"><a class="renglon azar" href="#/recomendar">${ico.ruta}<span><b>Recomendame a dónde ir</b><span class="chico">Según tus días y kilómetros</span></span>${ico.flecha}</a>
+    <button class="renglon azar" id="azar">${ico.dado}<span><b>¿No sabés a dónde ir?</b><span class="chico">Te tiramos un lugar al azar</span></span>${ico.flecha}</button></div>
     <p class="chico" id="cuantos" role="status"></p>
     <div id="caja-mapa" hidden><div class="mapa" id="mapa"></div><div id="elegido"></div></div>
     <div class="grilla" id="grilla"></div>
@@ -264,13 +266,13 @@ async function vistaPerfil(params = new URLSearchParams()) {
   const fui = visitados().filter((c) => estado.porCodigo[c]);
   const fav = guardados().map((c) => estado.porCodigo[c]).filter(Boolean);
   const zonas = (g?.regiones || []).map((R) => [R.nombre, fui.filter((c) => estado.porCodigo[c].region === R.id).length, g.lugares.filter((L) => L.region === R.id).length]).filter(([, n]) => n).sort((a, b) => b[1] / b[2] - a[1] / a[2]);
-  $app.innerHTML = `<div class="pantalla angosta">
+  $app.innerHTML = `<div class="pantalla angosta perfil">
     <div class="titulo"><h1>${fui.length ? `Fuiste a ${plural(fui.length, 'lugar', 'lugares')}` : esc(`Hola${u.nombre ? `, ${u.nombre}` : ''}`)}</h1><p class="chico">${fui.length ? `Te quedan ${g.lugares.length - fui.length}.` : 'Cuando marques "Ya fui" en un lugar, aparece en este mapa.'}</p></div>
     ${esAdmin() ? `<a class="renglon" href="#/admin"><span><b>Administración</b><span class="chico">Reservas, contratos y usuarios</span></span>${ico.flecha}</a>` : ''}
-    ${g ? '<div class="mapa mapa-perfil" data-mapa id="mi-mapa"></div>' : ''}
+    <div class="perfil-mapa">${g ? '<div class="mapa mapa-perfil" data-mapa id="mi-mapa"></div>' : ''}
     ${zonas.length ? `<div class="zonas-fui">${zonas.map(([n, a, b]) => `<div><b>${esc(n)}</b><span>${a} de ${b}</span><i style="--p:${Math.round((a / b) * 100)}%"></i></div>`).join('')}</div>
-      <button class="btn" data-accion="contar">${ico.compartir} Compartir mi mapa</button>` : ''}
-    <section class="seccion"><h2>Mis favoritos</h2>${fav.length ? `<div class="fila-scroll carrusel">${fav.map((L) => `<a class="postal" href="#/lugar/${L.codigo}">${foto(L.fotos[0], '')}<b>${esc(L.titulo)}</b></a>`).join('')}</div>` : '<p class="chico">Tocá Favorito en un lugar y aparece acá.</p>'}</section>
+      <button class="btn" data-accion="contar">${ico.compartir} Compartir mi mapa</button>` : ''}</div>
+    <div class="perfil-datos"><section class="seccion"><h2>Mis favoritos</h2>${fav.length ? `<div class="fila-scroll carrusel">${fav.map((L) => `<a class="postal" href="#/lugar/${L.codigo}">${foto(L.fotos[0], '')}<b>${esc(L.titulo)}</b></a>`).join('')}</div>` : '<p class="chico">Tocá Favorito en un lugar y aparece acá.</p>'}</section>
     <section class="seccion"><h2>Mis viajes</h2>
       ${viajes.length ? viajes.map((it) => `<button class="renglon" data-viaje="${it.id}"><span><b>${esc(it.nombre)}</b><span class="chico">${plural(it.lugares.length, 'parada', 'paradas')}${estado.viaje.id === it.id ? ', abierto ahora' : ''}</span></span>${ico.flecha}</button>`).join('')
       : '<p class="chico">Todavía no armaste ninguno. <a href="#/viaje">Empezar</a></p>'}
@@ -282,7 +284,7 @@ async function vistaPerfil(params = new URLSearchParams()) {
       <p class="error" id="error-clave" hidden></p><button class="btn">Guardar contraseña</button><p class="chico">Entraste como ${esc(u.email)}</p></form>
     ${renglonInstalar()}
     <button class="btn" data-accion="borrar-offline">Borrar lo guardado sin señal</button>
-    <button class="btn" data-accion="salir">Cerrar sesión</button>
+    <button class="btn" data-accion="salir">Cerrar sesión</button></div>
   </div>`;
   if (g) mapaChico($app.querySelector('#mi-mapa'), (m) => { m.pintar({ visitados: fui }); m.encuadrar([]); });
   $app.querySelector('[data-accion=contar]')?.addEventListener('click', () => compartir('Mi mapa', `Fui a ${fui.length} de ${g.lugares.length} lugares para recorrer Argentina.`, `${location.origin}/?o=c`));
@@ -450,7 +452,7 @@ async function enrutar() {
 
   // El link para completar los datos de la reserva va sin menú.
   if (seccion === 'mis-datos') { $nav.hidden = true; return alquileres.vistaMisDatos(arg); }
-  pintarNav(seccion === 'lugar' ? 'explorar' : seccion);
+  pintarNav(['lugar', 'recomendar'].includes(seccion) ? 'explorar' : seccion);
   if (seccion === 'guia') $nav.hidden = true; // la landing va sin menú
   if (seccion === 'reservar') return alquileres.vistaReservar();
   if (seccion === 'perfil') return vistaCuenta(params);
@@ -464,6 +466,7 @@ async function enrutar() {
     case 'guia': return vistaGuia(arg, { $app, esc, foto, ico, params });
     case 'explorar': vistaExplorar(params); return quizasRecorrido(ir);
     case 'lugar': return estado.porCodigo[arg] ? (scrollTo(0, 0), lugar.vistaLugar(arg)) : vistaNoEncontrada();
+    case 'recomendar': return vistaRecomendar({ $app, esc, foto, avisar, ir, pintarNav });
     case 'viaje': quizasRecorrido(ir); return viaje.vistaViaje();
     default: return vistaNoEncontrada();
   }

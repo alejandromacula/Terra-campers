@@ -53,8 +53,8 @@ await Promise.all([...slots].map(async (slot) => {
 }));
 console.log(`fotos: ${hechas} generadas, ${faltan} sin imagen todavía`);
 
-// Íconos de la PWA: logo blanco centrado sobre el verde noche.
-const logo = path.join(diseno, 'marca', 'logo-blanco.png');
+// Íconos de la PWA: logo verde centrado sobre blanco. Van a GitHub; si cambia el diseño, cambiar también el nombre para que los teléfonos lo actualicen.
+const logo = path.join(diseno, 'marca', 'logo-verde.png');
 if (fs.existsSync(logo)) {
   fs.mkdirSync(path.join(pub, 'icons'), { recursive: true });
   fs.mkdirSync(path.join(pub, 'marca'), { recursive: true });
@@ -62,10 +62,10 @@ if (fs.existsSync(logo)) {
     const o = path.join(diseno, 'marca', `${n}.png`);
     if (fs.existsSync(o)) await sharp(o).resize({ width: 480, withoutEnlargement: true }).png().toFile(path.join(pub, 'marca', `${n}.png`));
   }
-  for (const [nombre, lado, margen] of [['icon-192.png', 192, 0.2], ['icon-512.png', 512, 0.2], ['maskable-512.png', 512, 0.3], ['apple-touch-icon.png', 180, 0.18]]) {
+  for (const [nombre, lado, margen] of [['blanco-192.png', 192, 0.1], ['blanco-512.png', 512, 0.1], ['blanco-maskable-512.png', 512, 0.2], ['blanco-apple.png', 180, 0.12]]) {
     const ancho = Math.round(lado * (1 - 2 * margen));
     const marca = await sharp(logo).resize({ width: ancho, height: ancho, fit: 'inside' }).toBuffer();
-    await sharp({ create: { width: lado, height: lado, channels: 4, background: '#0B1A12' } })
+    await sharp({ create: { width: lado, height: lado, channels: 4, background: '#FFFFFF' } })
       .composite([{ input: marca, gravity: 'center' }]).png().toFile(path.join(pub, 'icons', nombre));
   }
   console.log('íconos listos');

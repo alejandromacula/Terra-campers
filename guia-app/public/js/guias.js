@@ -13,7 +13,7 @@ export async function vistaGuia(id, { $app, esc, foto, ico, params }) {
   if (!g) { location.replace(`#/guia/pueblos`); return; }
   let pdf = false; let publicada = false;
   try { ({ pdf, publicada } = await api(`/guias/${id}`)); } catch { /* sin señal */ }
-  $app.innerHTML = `<div class="pantalla angosta">
+  $app.innerHTML = `<div class="pantalla angosta guia-landing">
     <img class="guia-foto" src="/img/${g.foto}.webp" alt="">
     <div class="titulo"><h1>Guía de viaje: ${esc(g.nombre)}</h1><p class="bajada">${esc(g.texto)}</p></div>
     ${pdf && !publicada ? '<p class="chico"><b>Sin publicar.</b> Esta página la ves así solo vos, como administrador. Se publica en Admin > Guías.</p>' : ''}
@@ -28,7 +28,7 @@ export async function vistaGuia(id, { $app, esc, foto, ico, params }) {
       <div>${g.muestra.map((c) => estado.porCodigo[c]).map((L) => `<a class="renglon" href="#/lugar/${L.codigo}"><span><b>${esc(L.titulo)}</b><span class="chico">${esc(L.ubicacion.replaceAll(' · ', ', '))}</span></span>${ico.flecha}</a>`).join('')}</div>
       <p class="chico">y ${g.codigos.length - g.muestra.length} más</p></section>
     <div class="lista-datos">${g.trae.map(([i, t, s]) => `<div>${ico[i]}<div><b>${t}</b><span>${s}</span></div></div>`).join('')}</div>
-    <p class="siguenos">${ico.instagram}<span>Las próximas guías salen en Instagram.<br><a href="https://www.instagram.com/terracampers" target="_blank" rel="noopener">@terracampers</a></span></p>
+    <p class="siguenos">${ico.instagram}<span>Las próximas guías salen en Instagram.<br><a href="https://www.instagram.com/terra_campers" target="_blank" rel="noopener">@Terra_Campers</a></span></p>
     ${g.creditos ? `<p class="credito">${g.creditos}</p>` : ''}
   </div>`;
   cargarRed().catch(() => {}).then(() => mapaChico($app.querySelector('#mapa-guia'), (m) => {

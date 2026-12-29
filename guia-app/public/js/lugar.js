@@ -34,7 +34,7 @@ export function activarCarruseles($c) {
 
 let extra = null;
 async function cargarExtra() {
-  extra ||= Promise.all(['lugares', 'senderos', 'planos'].map((n) => fetch(`/extra/${n}.json`).then((r) => (r.ok ? r.json() : {})))).catch(() => { extra = null; return [{}, {}, {}]; });
+  extra ||= Promise.all(['lugares', 'senderos', 'planos', 'ver'].map((n) => fetch(`/extra/${n}.json`).then((r) => (r.ok ? r.json() : {})))).catch(() => { extra = null; return [{}, {}, {}, {}]; });
   return extra;
 }
 const CAMPER = ['pernocte', 'combustible', 'camino'];
@@ -42,9 +42,23 @@ const ICONO = [[/paisaje|selva|bosque|flora/i, 'montana'], [/vino|bodeg/i, 'copa
 const iconoDe = (t) => ico[ICONO.find(([r]) => r.test(t))?.[1] || 'pin'];
 const seccion = (t, h, x = '') => `<section class="seccion" ${x}><h2>${esc(t)}</h2>${h}</section>`;
 
+// Junta lo que el libro muestra con foto y lo que cuenta el texto largo, sin repetir. Devuelve { t, x, img, i }: i es el lugar en la lista original, para el plano.
+const COMUN = /^(museo|parque|casa|municipal|historico|pulperia|iglesia|capilla|estacion|almacen|laguna|lago|teatro|plaza|bodega|balneario|club|cerro|provincial)$/;
+const claves = (t) => (t.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').match(/[a-z0-9]{4,}/g) || []);
+function paraVer(delTexto, conFoto) {
+  const l = delTexto.map((h, i) => ({ ...h, i })).filter((h) => !/turismo\b|^informaci/i.test(h.t));
+  for (const f of conFoto) {
+    const a = claves(f.nombre);
+    const puntos = (h) => { const b = new Set(claves(h.t)); const c = a.filter((x) => b.has(x)); return c.length && (c.length === a.length || c.some((x) => !COMUN.test(x))) ? c.length : 0; };
+    const igual = l.filter((h) => !h.img).sort((x, y) => puntos(y) - puntos(x))[0];
+    if (igual && puntos(igual)) { igual.img = f.img; if ((igual.x || '').length < f.texto.length) igual.x = f.texto; } else l.push({ t: f.nombre, x: f.texto, img: f.img, i: -1 });
+  }
+  return l.filter((h) => h.x).sort((a, b) => !!b.img - !!a.img);
+}
+
 export async function vistaLugar(codigo) {
   const L = estado.porCodigo[codigo];
-  const [ext, senderos, planos] = await cargarExtra();
+  const [ext, senderos, planos, masVer] = await cargarExtra();
   const E = ext[codigo] || {};
   const S = senderos[codigo] || [];
   const R = estado.regiones[L.region];
@@ -73,7 +87,9 @@ export async function vistaLugar(codigo) {
   // Del libro va solo lo que no está dicho en los textos largos.
   const dicho = [historia, conocer, ...curiosos.map(([, t]) => t), ...consejos.map(([, , t]) => t)].join(' ');
   const datos = [...curiosos, ...delLibro.filter(([, t]) => repetido(t, dicho) < 0.5)];
-  const hacer = E['Qué hacer']?.items || [];
+  const hacer = paraVer([...(E['Qué hacer']?.items || []), ...(masVer[codigo] || [])], /flora|fauna|aves/i.test(L.fila.titulo) ? [] : L.fila.items);
+  const plano = (planos[codigo] || []).map(([i, la, lo]) => [hacer.findIndex((h) => h.i === i), la, lo]).filter(([i]) => i >= 0);
+  const tituloVer = E['Qué hacer'] || masVer[codigo] ? 'Qué hacer' : L.fila.titulo;
   const fauna = [...(E.Fauna?.items || []), ...(E.Flora?.items || [])];
   const vida = fauna.length ? fauna : (/flora|fauna|aves/i.test(L.fila.titulo) ? L.fila.items.map((i) => ({ t: i.nombre, x: i.texto })) : []);
   const camper = L.iconos.filter(([t]) => CAMPER.includes(t));
@@ -96,10 +112,11 @@ export async function vistaLugar(codigo) {
     ${datos.length ? carrusel('Datos del lugar', datos.map(([t, x]) => `<article class="tarj tarj-dato">${iconoDe(t)}<h3>${esc(t)}</h3><p>${parrafo(x)}</p></article>`)) : ''}
     ${conocer ? seccion('Cómo es', `<p class="texto">${parrafo(conocer)}</p>`) : ''}
     <figure class="galeria-grande">${foto(L.destacada.img, L.destacada.titulo, false)}<figcaption><b>${esc(L.destacada.titulo)}.</b> ${esc(claro(L.destacada.sub))}</figcaption></figure>
-    ${hacer.length ? seccion('Qué hacer', `${planos[codigo] ? '<div class="mapa mapa-chico" data-mapa id="plano"></div>' : ''}${carrusel('Qué hacer', hacer.map((h, i) => `<article class="tarj"><span class="n">${i + 1}</span><h3>${esc(h.t)}</h3><p>${parrafo(h.x)}</p></article>`))}`) : ''}
-    ${S.length ? seccion(S.length > 1 ? 'Senderos' : 'Sendero', carrusel('Senderos', S.map((s, i) => `<article class="tarj tarj-sendero">${s.linea ? `<div class="mapa mapa-chico" data-mapa data-sendero="${i}"></div>` : `<span class="tarj-ico">${ico.bota}</span>`}
+    ${hacer.length ? seccion(tituloVer, `${plano.length > 1 ? '<div class="mapa mapa-chico" data-mapa id="plano"></div>' : ''}${carrusel(tituloVer, hacer.map((h, i) => `<article class="tarj ${h.img ? 'tarj-foto' : ''}">${h.img ? foto(h.img, h.t) : ''}${plano.length > 1 ? `<span class="n">${i + 1}</span>` : ''}<h3>${esc(h.t)}</h3><p>${parrafo(h.x)}</p></article>`))}`) : ''}
+    ${S.length ? seccion(S.length > 1 ? 'Senderos' : 'Sendero', `${S.some((s) => s.linea) ? carrusel('Senderos', S.map((s, i) => (!s.linea ? '' : `<article class="tarj tarj-sendero"><div class="mapa mapa-chico" data-mapa data-sendero="${i}"></div>
       <h3>${esc(s.nombre)}</h3><p>${esc(s.texto)}</p>${s.subida ? `<p class="subida">${ico.montana}<span>${esc(s.subida)}</span></p>` : ''}
-      ${s.datos.length ? `<dl class="cifras">${s.datos.map(([v, k]) => `<div><dd>${esc(v)}</dd><dt>${esc(k)}</dt></div>`).join('')}</dl>` : ''}</article>`))) : ''}
+      ${s.datos.length ? `<dl class="cifras">${s.datos.map(([v, k]) => `<div><dd>${esc(v)}</dd><dt>${esc(k)}</dt></div>`).join('')}</dl>` : ''}</article>`)).filter(Boolean)) + '<p class="chico">El recorrido y los kilómetros salen del mapa y son aproximados. Antes de salir, preguntá en el lugar cómo está el sendero.</p>' : ''}
+      ${S.some((s) => !s.linea) ? `<div class="otras-caminatas">${S.some((s) => s.linea) ? '<h3>Otras caminatas</h3>' : ''}${S.filter((s) => !s.linea).map((s) => `<div>${ico.bota}<p><b>${esc(s.nombre)}</b>${esc(s.texto)}${s.datos.length ? `<span>${s.datos.map(([v, k]) => esc(`${v} ${k}`.trim())).join(', ')}</span>` : ''}</p></div>`).join('')}</div>` : ''}`) : ''}
     ${consejos.length ? seccion('Consejos', carrusel('Consejos', consejos.map(([i, t, x]) => `<article class="tarj ${i === 'camara' ? 'tarj-verde' : ''}">${ico[i]}<h3>${t}</h3><p>${parrafo(x)}</p></article>`))) : ''}
     ${vida.length ? `<section class="caja-vida"><h2>${E.Fauna?.items?.length || !/flora/i.test(L.fila.titulo) ? 'Flora y fauna' : esc(L.fila.titulo)}</h2>${vida.slice(0, 5).map((v) => `<div><span>${/árbol|bosque|flor|arbust|pino|lenga|ñire|aliso|cact|pasto|helecho|palm|quebracho/i.test(`${v.t} ${v.x}`) && !/ciervo|zorro|cóndor|ave|pato|carpintero/i.test(v.t) ? ico.arbol : ico.pata}</span><p><b>${esc(v.t)}</b>${esc(claro(v.x))}</p></div>`).join('')}</section>` : ''}
     <section class="casa-rodante" id="casa-rodante"><h2>${ico.camper} Si vas en casa rodante</h2>
@@ -200,16 +217,16 @@ export async function vistaLugar(codigo) {
   verComentarios();
 
   // ---- mapas
-  if (planos[codigo]) {
+  if (plano.length > 1) {
     mapaChico($('#plano'), (m) => {
-      planos[codigo].forEach(([i, la, lo]) => m.punto([la, lo], i + 1, 'pin-numero'));
-      m.encuadrar(planos[codigo].map(([, la, lo]) => [la, lo]), 16, 34);
+      plano.forEach(([i, la, lo]) => m.punto([la, lo], i + 1, 'pin-numero'));
+      m.encuadrar(plano.map(([, la, lo]) => [la, lo]), 16, 34);
     });
   }
   $app.querySelectorAll('[data-sendero]').forEach((c) => mapaChico(c, (m) => {
     const s = S[c.dataset.sendero]; const l = leerLinea(s.linea);
     m.linea(l); m.punto(l[0], '', 'pin-salida'); m.punto(l.at(-1), '', 'pin-inicio');
-    m.encuadrar(l, 15, 34); m.carteles([{ punto: l[0], texto: s.desde, lado: 'left' }, { punto: l.at(-1), texto: s.hasta }]);
+    m.encuadrar(l, 15, 34); m.carteles([{ punto: l[0], texto: s.desde, lado: 'left' }, { punto: l.at(-1), texto: s.hasta }].filter((x) => x.texto));
   }));
   if (!L.coord) { $('#cerca-lugar').remove(); return; }
   try { await cargarRed(); } catch { $('#cerca-lugar')?.remove(); return; }

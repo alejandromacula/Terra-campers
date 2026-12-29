@@ -23,7 +23,7 @@ const quitarAvisos = () => document.querySelectorAll('#instalar-app,.renglon[dat
 /* Aviso de Explorar. */
 export function avisoInstalar() {
   if (!puedeInstalar() || cerrado()) return '';
-  return `<aside class="instalar" id="instalar-app" aria-label="Agregar al inicio"><img src="/icons/icon-192.png" alt="" width="44" height="44">
+  return `<aside class="instalar" id="instalar-app" aria-label="Agregar al inicio"><img src="/icons/blanco-192.png" alt="" width="44" height="44">
     <div><b>Agregala a tu inicio</b><span>Queda como una aplicación y abre sin señal</span></div>
     <button class="btn btn-chico btn-cta" data-instalar-app>Agregar</button><button class="cerrar" data-cerrar-instalar aria-label="Cerrar">×</button></aside>`;
 }

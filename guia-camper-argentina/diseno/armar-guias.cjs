@@ -23,8 +23,8 @@ const presentacion = (de, n) => `<section class="page interior hola"><style>
   <p>Acá reuní mis consejos, lo que fui aprendiendo en los viajes y mucha información que recopilé, también de lugares que todavía me falta conocer. Por eso es tan importante que <b>la construyamos entre todos</b>. Si conocés un lugar, si algo cambió o si falta un dato, buscalo en la aplicación y dejá tu comentario en su ficha. Cada aporte la hace mejor, y <b>siempre va a ser gratis</b>.</p>
   <p>Las otras partes las voy a ir publicando en los próximos días en <b>Instagram</b>. Seguinos ahí para verlas y contanos a dónde fuiste. Espero que te sirva y que la disfrutes.</p>
   <p>Gracias, y buen viaje.</p></div>
-  <div class="ig"><a href="https://www.instagram.com/terracampers"><img src="marca/logo-verde.png" alt="Terra Campers en Instagram"></a>
-  <a href="https://www.instagram.com/terracampers"><span>Seguinos en Instagram</span><b>@terracampers</b></a>
+  <div class="ig"><a href="https://www.instagram.com/terra_campers"><img src="marca/logo-verde.png" alt="Terra Campers en Instagram"></a>
+  <a href="https://www.instagram.com/terra_campers"><span>Seguinos en Instagram</span><b>@Terra_Campers</b></a>
   <a href="https://www.terracampers.com.ar"><span>Organizá tu viaje o reservá</span><b>www.terracampers.com.ar</b></a></div></section>`;
 
 // Segunda página: el recorrido completo, con mapa, orden, kilómetros y tiempo de cada parada.
@@ -146,7 +146,7 @@ const VELO = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="683" he
 document.querySelectorAll('.creditos .cred li').forEach((li, k) => { if (!fotos[k]) li.remove(); });
       document.querySelector('.portada').insertAdjacentHTML('afterend', hola);
       // El nombre al pie de cada página lleva a Instagram.
-      document.querySelectorAll('.foot .brand').forEach((x) => { const a = document.createElement('a'); a.href = 'https://www.instagram.com/terracampers'; a.style.cssText = 'color:inherit;text-decoration:none'; a.append(...x.childNodes); x.append(a); });
+      document.querySelectorAll('.foot .brand').forEach((x) => { const a = document.createElement('a'); a.href = 'https://www.instagram.com/terra_campers'; a.style.cssText = 'color:inherit;text-decoration:none'; a.append(...x.childNodes); x.append(a); });
       document.title = `${t} · Terra Campers`;
       document.querySelectorAll('img').forEach((i) => { i.loading = 'eager'; });
       return q;

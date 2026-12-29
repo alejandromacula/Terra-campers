@@ -92,7 +92,7 @@ export async function vistaReservar() {
   const u = estado.usuario;
   const precios = [['Por día', plata(d.precio_dia, d.moneda)], ...(d.limpieza ? [['Limpieza final', plata(d.limpieza, d.moneda)]] : []), ['Garantía, se devuelve', plata(d.garantia, d.moneda)],
     ['Kilómetros', d.km_por_dia ? `${d.km_por_dia} por día` : 'Libres'], ['Mínimo', `${d.minimo_dias} ${d.minimo_dias === 1 ? 'día' : 'días'}`], ['Se retira en', esc(d.lugar || 'A coordinar')]];
-  $app.innerHTML = `<div class="pantalla angosta">
+  $app.innerHTML = `<div class="pantalla angosta reservar">
     <div class="titulo"><h1>Reservar la camper</h1>${d.vehiculo ? `<p class="bajada">${esc(d.vehiculo)}</p>` : ''}</div>
     ${mias.length ? caja('Tus reservas', mias.map(filaPedido).join('')) : ''}
     ${d.abiertas ? `<form id="reservar" class="form-ancho" novalidate>
@@ -105,7 +105,7 @@ export async function vistaReservar() {
         <p class="error" id="error" hidden></p><button class="btn btn-cta ancho" type="submit">Pedir estas fechas</button>
         <p class="chico">No pagás nada ahora. Te escribimos para confirmar.</p>`)}</div></form>
       ${caja('Precio y condiciones', `<div class="datos">${precios.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join('')}</div>`)}`
-    : '<p class="bajada">Ahora no estamos tomando reservas por la web. Escribinos por Instagram, <a href="https://www.instagram.com/terracampers" target="_blank" rel="noopener">@terracampers</a>, y vemos fechas.</p><a class="btn" href="#/explorar">Ver lugares</a>'}
+    : '<p class="bajada">Ahora no estamos tomando reservas por la web. Escribinos por Instagram, <a href="https://www.instagram.com/terra_campers" target="_blank" rel="noopener">@Terra_Campers</a>, y vemos fechas.</p><a class="btn" href="#/explorar">Ver lugares</a>'}
   </div>`;
   if (!d.abiertas) return;
   let desde = ''; let hasta = '';
@@ -291,7 +291,7 @@ async function panelReserva(id) {
 async function panelGuias() {
   const { guias } = await api('/guias');
   marco('guias', 'Guías', `<p class="bajada">Las que están apagadas no se pueden ver ni descargar. Prendé cada una cuando la anuncies.</p>
-    <div>${guias.map((x) => `<div class="renglon guia-panel"><span><b>${esc(GUIAS[x.id].nombre)}</b><span class="chico"><a href="/api/guias/${x.id}.pdf" target="_blank" rel="noopener">Ver el PDF</a> · <a href="#/guia/${x.id}">Ver la página</a></span></span>
+    <div class="lista-guias">${guias.map((x) => `<div class="renglon guia-panel"><span><b>${esc(GUIAS[x.id].nombre)}</b><span class="chico"><a href="/api/guias/${x.id}.pdf" target="_blank" rel="noopener">Ver el PDF</a> · <a href="#/guia/${x.id}">Ver la página</a></span></span>
       <label class="interruptor"><span class="chico">${x.publicada ? 'Publicada' : 'Sin publicar'}</span><input type="checkbox" role="switch" data-guia="${x.id}" aria-label="Publicar ${esc(GUIAS[x.id].nombre)}" ${x.publicada ? 'checked' : ''}></label></div>`).join('')}</div>
     <p class="chico">El link para Instagram se crea en <a href="#/admin/estadisticas">Estadísticas</a>, abajo de todo.</p>`);
   $app.querySelectorAll('[data-guia]').forEach((s) => s.addEventListener('change', async () => {
