@@ -98,6 +98,9 @@ function recorrido(D, g) {
   <footer class="foot"><span class="brand"><b>Terra</b> <i>Campers</i></span><span class="folio">Kilómetros aproximados · Mapa: IGN y Natural Earth</span></footer></section>`;
 }
 
+// Oscurece arriba y abajo de la foto de tapa para que se lean el título y el pie.
+const VELO = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="683" height="1024"><defs><linearGradient id="v" x1="0" y1="0" x2="0" y2="1">${[[0, '#080e12', 0.54], [0.32, '#080e12', 0.46], [0.5, '#080e12', 0.06], [0.6, '#000', 0], [0.82, '#000', 0], [1, '#0a0a08', 0.74]].map(([o, c, a]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join('')}</linearGradient></defs><rect width="683" height="1024" fill="url(#v)"/></svg>`);
+
 (async () => {
   const D = await import('../../guia-app/scripts/distancias.mjs');
   const { GUIAS, TAPAS } = await import('../../guia-app/public/js/guias-datos.js');
@@ -113,7 +116,7 @@ function recorrido(D, g) {
       const f = path.join(__dirname, 'img', decodeURIComponent(path.basename(new URL(ruta.request().url()).pathname)));
       if (!fs.existsSync(f)) return ruta.abort();
       // La tapa ocupa toda la hoja: va recortada en vertical y sin achicar.
-      if (ruta.request().url().includes('?tapa')) return ruta.fulfill({ body: await sharp(f).resize({ width: 683, height: 1024, fit: 'cover', position: f.includes('LIT-06') ? 'left' : 'centre' }).jpeg({ quality: 82, mozjpeg: true }).toBuffer(), contentType: 'image/jpeg' });
+      if (ruta.request().url().includes('?tapa')) return ruta.fulfill({ body: await sharp(f).resize({ width: 683, height: 1024, fit: 'cover', position: f.includes('LIT-06') ? 'left' : 'centre' }).composite([{ input: VELO }]).jpeg({ quality: 82, mozjpeg: true }).toBuffer(), contentType: 'image/jpeg' });
       if (!chicas.has(f)) chicas.set(f, sharp(f).rotate().resize({ width: f.includes('portada') ? 900 : 560, height: 900, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 62, mozjpeg: true }).toBuffer());
       return ruta.fulfill({ body: await chicas.get(f), contentType: 'image/jpeg' });
     });
@@ -133,11 +136,11 @@ function recorrido(D, g) {
       const h1 = document.querySelector('.portada h1'); h1.style.textWrap = 'balance'; h1.textContent = t.replace('7 Lagos', '7\u00a0Lagos').replace('Fitz Roy', 'Fitz\u00a0Roy').replace('Los Alerces', 'Los\u00a0Alerces').replace('El Bolsón', 'El\u00a0Bolsón').replace('Perito Moreno', 'Perito\u00a0Moreno').replace(' y ', ' y\u00a0'); h1.insertAdjacentHTML('afterbegin', '<span style="display:block;font-weight:500;font-size:.52em;line-height:1.3;margin-bottom:2.5mm;text-transform:none;letter-spacing:0">Guía de viaje:</span>');
       document.querySelector('.portada .sub').remove(); document.querySelector('.portada-text .rule')?.remove();
       const tp = document.querySelector('.portada .hero-full'); tp.innerHTML = ''; tp.style.cssText = `background:url("img/${tapa}-principal.jpg?tapa") center/cover`;
-      document.querySelector('.portada-shade').style.background = 'linear-gradient(180deg,rgba(8,14,18,.5) 0%,rgba(8,14,18,.4) 32%,rgba(8,14,18,.06) 48%,rgba(0,0,0,0) 58%,rgba(0,0,0,0) 82%,rgba(10,10,8,.72) 100%)';
-      document.querySelector('.portada-top').style.top = '12mm'; document.querySelector('.portada .logo').style.width = '46mm'; document.querySelector('.portada-text').style.top = '47mm'; h1.style.textShadow = '0 .3mm 3mm rgba(0,0,0,.4)';
-      const ia = document.createElement('p'); ia.className = 'credit-ia'; ia.style.cssText = 'font-size:8pt;line-height:11.5pt';
-      ia.textContent = 'La imagen de la tapa también es ilustrativa. Datos relevados en 2026: confirmá horarios y estado de los caminos antes de viajar.';
-      document.querySelector('.creditos').append(ia);
+      document.querySelector('.portada-shade').remove(); // el oscurecido ya viene en la foto: en el iPhone las sombras y transparencias del PDF se ven como recuadros
+      document.querySelector('.portada-top').style.top = '12mm'; document.querySelector('.portada .logo').style.width = '46mm'; document.querySelector('.portada-text').style.top = '47mm';
+      const nota = document.createElement('p'); nota.className = 'credit-ia'; nota.style.cssText = 'font-size:8pt;line-height:11.5pt';
+      nota.textContent = 'Datos relevados en 2026: confirmá horarios y estado de los caminos antes de viajar.';
+      document.querySelector('.creditos').append(nota);
       document.querySelector('.portada-pie').textContent = `${q} lugares · historia, qué hacer y dónde dormir si vas en casa rodante`;
 document.querySelectorAll('.creditos .cred li').forEach((li, k) => { if (!fotos[k]) li.remove(); });
       document.querySelector('.portada').insertAdjacentHTML('afterend', hola);

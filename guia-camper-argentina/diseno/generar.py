@@ -98,7 +98,7 @@ def page_como_usar():
       <p class="small">Datos para el viaje, historia, paisaje, flora y fauna, y al final lo que tenés que saber para llegar y dormir con la camper. Los consejos (fotografía, cielo, dónde comer) aparecen solo donde hay algo realmente propio del lugar.</p>
     </div>
   </div>
-  <p class="credit-ia">Foto de portada: Terra Campers. Las fotos de algunos monumentos y museos son reales y se acreditan al final de la guía; las demás imágenes son ilustrativas, generadas con inteligencia artificial. Datos relevados en 2026: confirmá horarios y estado de caminos antes de viajar.</p>
+  <p class="credit-ia">Foto de portada: Terra Campers. Las fotos de algunos monumentos y museos son reales y se acreditan al final de la guía; las demás imágenes son ilustrativas. Datos relevados en 2026: confirmá horarios y estado de caminos antes de viajar.</p>
   {footer(None, "")}
 </section>'''
 
@@ -184,7 +184,7 @@ def page_creditos():
   <p class="kick" style="color:{ORANGE}">Créditos</p>
   <h2 class="big">Fotografías</h2>
   <div class="rule" style="background:{ORANGE}"></div>
-  <p class="lead">Estas fotos son de autores de Wikimedia Commons y se publican bajo licencias Creative Commons. Se recortaron y ajustaron al diseño de la guía; las versiones adaptadas se comparten con la misma licencia. Las demás imágenes son ilustraciones generadas con inteligencia artificial.</p>
+  <p class="lead">Estas fotos son de autores de Wikimedia Commons y se publican bajo licencias Creative Commons. Se recortaron y ajustaron al diseño de la guía; las versiones adaptadas se comparten con la misma licencia. Las demás imágenes son ilustrativas.</p>
   <ul class="cred">{filas}</ul>
   {footer(None, "")}
 </section>'''
