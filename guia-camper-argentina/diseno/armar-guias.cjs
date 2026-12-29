@@ -23,22 +23,21 @@ const GUIAS = {
 // Primera página de todas las guías: quién la hace y por qué es gratis. Es el lugar para cambiar el texto.
 const presentacion = (titulo, n) => `<section class="page interior hola"><style>
   .hola{display:flex;flex-direction:column;background:#fff}
-  .hola .foto{position:absolute;left:0;top:0;width:100%;height:56mm;object-fit:cover;object-position:50% 90%}
-  .hola .cuerpo{position:absolute;left:16mm;right:16mm;top:62mm;color:#1b211d;font:400 10.6pt/1.5 Inter,sans-serif}
-  .hola h2{font:700 25pt/1.08 Montserrat,sans-serif;color:#052e13;margin:0 0 5mm;letter-spacing:-.02em}
-  .hola p{margin:0 0 3mm}.hola .firma{font-weight:600;color:#052e13}
-  .hola .ig{position:absolute;left:16mm;right:16mm;bottom:14mm;display:flex;align-items:center;gap:7mm;border-top:.3mm solid #dfe4dd;padding-top:6mm}
-  .hola .ig img{height:19mm;width:auto}.hola .ig b{display:block;font:700 14pt/1.2 Montserrat,sans-serif;color:#052e13}
-  .hola .ig a{color:#052e13;text-decoration:none}.hola .ig span{font:400 10pt/1.4 Inter,sans-serif;color:#59635b}
+  .hola .foto{position:absolute;left:0;top:0;width:100%;height:54mm;object-fit:cover;object-position:50% 90%}
+  .hola .cuerpo{position:absolute;left:16mm;right:16mm;top:63mm;color:#2a312c;font:300 9.6pt/1.6 Inter,sans-serif}
+  .hola h2{font:600 22pt/1.1 Montserrat,sans-serif;color:#052e13;margin:0 0 5mm;letter-spacing:-.02em}
+  .hola p{margin:0 0 3.4mm}.hola p b{font-weight:500}
+  .hola .ig{position:absolute;left:16mm;right:16mm;bottom:12mm;display:flex;align-items:center;gap:7mm;border-top:.3mm solid #dfe4dd;padding-top:6mm}
+  .hola .ig img{height:19mm;width:auto}.hola .ig b{display:block;font:600 12.5pt/1.2 Montserrat,sans-serif;color:#052e13}
+  .hola p a{color:#052e13}.hola .ig a{color:#052e13;text-decoration:none}.hola .ig span{font:300 9pt/1.5 Inter,sans-serif;color:#59635b}
   </style><img class="foto" src="img/portada.jpg" alt="">
   <div class="cuerpo"><h2>Hola, soy Alejandro</h2>
   <p>La fotografía siempre fue mi excusa para viajar. Es mi hobby, sobre todo la de paisaje, y me fue llevando a la ruta, a la montaña y a meterme bien adentro en los lugares del país. Me gusta manejar, parar y quedarme mirando. Es mi manera de conectar con la naturaleza.</p>
   <p>Viajando empecé a querer más libertad, para quedarme en cada lugar el tiempo que hiciera falta. Por eso hice mi propia camper, y después decidí alquilarla. Así nació <b>Terra Campers</b>, un alquiler de casas rodantes.</p>
-  <p>Pensando en quienes la iban a alquilar, me di cuenta de que faltaba algo. Muchas veces el problema es no saber a dónde ir, o no conocer el lugar. Por eso armé esta guía, que tiene ${n} lugares de <b>${titulo}</b> y es parte de <b>un libro completo con 154 lugares de la Argentina</b>, que voy a ir publicando de a poco. Sirve igual si vas en auto.</p>
-  <p>Acá reuní mis consejos, lo que fui aprendiendo en los viajes y mucha información que recopilé, también de lugares que todavía me falta conocer. Por eso es tan importante que <b>la construyamos entre todos</b>: si conocés un lugar, si algo cambió o si falta un dato, escribinos. Cada aporte la hace mejor, y <b>siempre va a ser gratis</b>.</p>
-  <p>Las otras partes las voy a ir publicando en los próximos días en <b>Instagram</b>. Seguinos ahí para verlas y contanos a dónde fuiste. Espero que te sirva y que la disfrutes. Gracias, y buen viaje.</p>
-  <p class="firma">Alejandro</p></div>
-  <div class="ig"><img src="marca/logo-verde.png" alt="Terra Campers"><div><a href="https://www.instagram.com/terracampers"><b>@terracampers</b></a><span>Ahí salen las otras partes de la guía.<br>Para organizar tu viaje en el mapa, gratis: <a href="https://www.terracampers.com.ar">terracampers.com.ar</a></span></div></div></section>`;
+  <p>Pensando en quienes la iban a alquilar, me di cuenta de que faltaba algo. Muchas veces el problema es no saber a dónde ir, o no conocer el lugar. Por eso armé esta guía, que tiene ${n} lugares de <b>${titulo}</b>. Es parte de un libro con <b>154 lugares de la Argentina</b> que voy a ir publicando de a poco. Si no querés esperar, en la aplicación ya los podés explorar todos, gratis: <a href="https://www.terracampers.com.ar"><b>www.terracampers.com.ar</b></a>. Sirve igual si vas en auto.</p>
+  <p>Acá reuní mis consejos, lo que fui aprendiendo en los viajes y mucha información que recopilé, también de lugares que todavía me falta conocer. Por eso es tan importante que <b>la construyamos entre todos</b>. Si conocés un lugar, si algo cambió o si falta un dato, buscalo en la aplicación y dejá tu comentario en su ficha. Cada aporte la hace mejor, y <b>siempre va a ser gratis</b>.</p>
+  <p>Las otras partes las voy a ir publicando en los próximos días en <b>Instagram</b>. Seguinos ahí para verlas y contanos a dónde fuiste. Espero que te sirva y que la disfrutes. Gracias, y buen viaje.</p></div>
+  <div class="ig"><a href="https://www.instagram.com/terracampers"><img src="marca/logo-verde.png" alt="Terra Campers en Instagram"></a><div><a href="https://www.instagram.com/terracampers"><b>@terracampers</b></a><span>Ahí salen las otras partes de la guía.<br>Para organizar tu viaje en el mapa, gratis: <a href="https://www.terracampers.com.ar" style="font-weight:500">www.terracampers.com.ar</a></span></div></div></section>`;
 
 (async () => {
   const pedidas = process.argv.slice(2);
@@ -55,7 +54,7 @@ const presentacion = (titulo, n) => `<section class="page interior hola"><style>
       return ruta.fulfill({ body: await chicas.get(f), contentType: 'image/jpeg' });
     });
     // Se dejan solo la portada, los lugares de esta guía y los créditos que les corresponden.
-    await p.route('**/guia-terra-campers.html', (ruta) => ruta.fulfill({ contentType: 'text/html', body: fs.readFileSync(path.join(__dirname, 'guia-terra-campers.html'), 'utf8').replace(/<img /g, '<img loading="lazy" ') }));
+    await p.route('**/guia-terra-campers.html', (ruta) => ruta.fulfill({ contentType: 'text/html', body: fs.readFileSync(path.join(__dirname, 'guia-terra-campers.html'), 'utf8').replace(/<img /g, '<img loading="lazy" ').replace('family=Inter:ital,wght@0,400;', 'family=Inter:ital,wght@0,300;0,400;') }));
     await p.goto('file://' + path.join(__dirname, 'guia-terra-campers.html'), { waitUntil: 'domcontentloaded' });
     const n = await p.evaluate(({ titulo: t, codigos: cs, hola, fotos }) => {
       const si = new Set(cs); let q = 0;
@@ -68,6 +67,8 @@ const presentacion = (titulo, n) => `<section class="page interior hola"><style>
       document.querySelector('.portada-pie').textContent = `${q} lugares · historia, qué hacer y dónde dormir si vas en casa rodante`;
 document.querySelectorAll('.creditos .cred li').forEach((li, k) => { if (!fotos[k]) li.remove(); });
       document.querySelector('.portada').insertAdjacentHTML('afterend', hola);
+      // El nombre al pie de cada página lleva a Instagram.
+      document.querySelectorAll('.foot .brand').forEach((x) => { const a = document.createElement('a'); a.href = 'https://www.instagram.com/terracampers'; a.style.cssText = 'color:inherit;text-decoration:none'; a.append(...x.childNodes); x.append(a); });
       document.title = `${t} · Terra Campers`;
       document.querySelectorAll('img').forEach((i) => { i.loading = 'eager'; });
       return q;

@@ -11,7 +11,7 @@ import * as lugar from './lugar.js';
 import { crearMapa, cerrarChicos, mapaChico } from './mapa.js';
 import { vistaGuia } from './guias.js';
 import * as cuenta from './cuenta.js';
-import { medir, verPantalla } from './medir.js';
+import { limpiarDireccion, llegarPor, medir, verPantalla } from './medir.js';
 import { vistaEstadisticas } from './estadisticas.js';
 import { quizasRecorrido, recorrido } from './recorrido.js';
 
@@ -314,7 +314,7 @@ async function vistaPerfil(params = new URLSearchParams()) {
   </div>`;
   activarInstalar();
   if (g) mapaChico($app.querySelector('#mi-mapa'), (m) => { m.pintar({ visitados: fui }); m.encuadrar([]); });
-  $app.querySelector('[data-accion=contar]')?.addEventListener('click', () => compartir('Mi mapa', `Fui a ${fui.length} de ${g.lugares.length} lugares para recorrer Argentina.`, `${location.origin}/`));
+  $app.querySelector('[data-accion=contar]')?.addEventListener('click', () => compartir('Mi mapa', `Fui a ${fui.length} de ${g.lugares.length} lugares para recorrer Argentina.`, `${location.origin}/?o=c`));
   $app.querySelector('#cambiar-clave').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
@@ -479,8 +479,8 @@ async function enrutar() {
 
   // El link para completar los datos de la reserva va sin menú.
   if (seccion === 'mis-datos') { $nav.hidden = true; return alquileres.vistaMisDatos(arg); }
-  if (seccion === 'guia') { $nav.hidden = true; return vistaGuia(arg, params, { $app, esc, foto, ico, plural, esInstagram }); }
   pintarNav(seccion === 'lugar' ? 'explorar' : seccion);
+  if (seccion === 'guia') $nav.hidden = true; // la landing va sin menú
   if (seccion === 'reservar') return alquileres.vistaReservar();
   if (seccion === 'perfil') return vistaCuenta(params);
   if (seccion === 'admin') {
@@ -490,6 +490,7 @@ async function enrutar() {
   }
   try { await cargarGuia(); } catch { return vistaSinConexion(); }
   switch (seccion) {
+    case 'guia': return vistaGuia(arg, { $app, esc, foto, ico });
     case 'explorar': vistaExplorar(params); return quizasRecorrido(ir);
     case 'lugar': return estado.porCodigo[arg] ? (scrollTo(0, 0), lugar.vistaLugar(arg)) : vistaNoEncontrada();
     case 'viaje': quizasRecorrido(ir); return viaje.vistaViaje();
@@ -501,6 +502,7 @@ document.addEventListener('click', (e) => { if (e.target.closest('a[href*="insta
 
 let ultimaSeccion = null;
 window.addEventListener('hashchange', () => {
+  limpiarDireccion();
   const s = leerRuta().partes[0];
   enrutar().then(() => { if (s !== ultimaSeccion && s !== 'lugar') window.scrollTo(0, 0); ultimaSeccion = s; });
 });
@@ -515,7 +517,17 @@ async function recuperarViaje() {
   } catch { /* sin señal */ }
 }
 
+// terracampers.com.ar/g/<codigo>: abre la pantalla de esa publicación y deja la dirección limpia.
+async function entrarPorLink() {
+  const codigo = location.pathname.match(/^\/g\/([a-z0-9]{4,12})\/?$/)?.[1];
+  if (!codigo) { limpiarDireccion(); return; }
+  const { destino = '/explorar', existe } = await api(`/enlaces/${codigo}/destino`).catch(() => ({}));
+  if (existe) llegarPor(codigo);
+  history.replaceState(null, '', `/#${destino}`);
+}
+
 async function iniciar() {
+  await entrarPorLink();
   await cargarUsuario();
   sincronizarMarcas();
   await recuperarViaje();

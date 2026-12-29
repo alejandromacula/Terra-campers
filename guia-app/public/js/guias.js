@@ -3,7 +3,7 @@
 import { api } from './api.js';
 import { estado } from './estado.js';
 import { cargarRed, mapaChico } from './mapa.js';
-import { medir } from './medir.js';
+import { medir, origenActual } from './medir.js';
 
 const DORMIR = ['camper', 'Si vas en casa rodante', 'Dónde se puede dormir y dónde cargar nafta'];
 const G = (nombre, texto, foto, zona, codigos, trae, lugares, creditos = '') => ({ nombre, texto, foto, zona, codigos, trae: [...trae, DORMIR], lugares, creditos });
@@ -31,11 +31,9 @@ export const GUIAS = {
     [['bota', 'Para caminar', 'Cerros, quebradas y ríos'], ['historia', 'Historia', 'Estancias jesuíticas y pinturas rupestres']], ['COR-04', 'COR-05', 'COR-11', 'COR-14']),
 };
 
-export async function vistaGuia(id, params, { $app, esc, foto, ico, esInstagram }) {
+export async function vistaGuia(id, { $app, esc, foto, ico }) {
   const g = Object.hasOwn(GUIAS, id || '') ? GUIAS[id] : null;
   if (!g) { location.replace(`#/guia/pueblos`); return; }
-  // Si llega otra persona con el link viejo de una guía que ya no está, va a la primera.
-  const origen = params.get('origen') || params.get('utm_source') || (esInstagram() ? 'instagram' : '');
   let pdf = false;
   try { ({ pdf } = await api(`/guias/${id}`)); } catch { /* sin señal */ }
   $app.innerHTML = `<div class="pantalla angosta">
@@ -69,7 +67,7 @@ export async function vistaGuia(id, params, { $app, esc, foto, ico, esInstagram 
     const email = new FormData(form).get('email').trim();
     $err.hidden = true; btn.disabled = true;
     try {
-      const { mail } = await api(`/guias/${id}`, { metodo: 'POST', cuerpo: { email, origen } });
+      const { mail } = await api(`/guias/${id}`, { metodo: 'POST', cuerpo: { email, origen: origenActual() } });
       medir('guia_mail', id);
       vistaLista(id, g, mail ? email : '', { $app, esc, foto, ico });
     } catch (er) { $err.textContent = er.message; $err.hidden = false; btn.disabled = false; }
@@ -80,7 +78,7 @@ function vistaLista(id, g, email, { $app, esc, foto, ico }) {
   $app.innerHTML = `<div class="pantalla angosta">
     <div class="guia-lista">${foto(g.foto, '')}<div class="titulo"><h1>Tu guía está lista</h1><span class="chico">${esc(g.nombre)}</span></div></div>
     <a class="btn btn-cta ancho" href="/api/guias/${id}.pdf" target="_blank" rel="noopener">${ico.bajar} Descargar PDF</a>
-    ${email ? `<p class="chico">También te mandamos el link a ${esc(email)}.</p>` : ''}
+    ${email ? `<p class="chico">También te lo mandamos a ${esc(email)}. Abrí el mail y tocá el link: así sabemos que te llegó.</p>` : ''}
     <hr class="raya">
     <div class="titulo"><h2>¿Querés organizar tu viaje en la aplicación?</h2><p class="bajada">Mirá los lugares en el mapa y armá tus recorridos, gratis. Los podés guardar para cuando estés sin conexión.</p></div>
     <a class="btn btn-borde ancho" href="#/viaje">Organizar mi viaje</a>

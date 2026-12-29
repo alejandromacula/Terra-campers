@@ -2,6 +2,7 @@
 import { api } from './api.js';
 import { ico } from './iconos.js';
 import { medir } from './medir.js';
+import { cargarGuia } from './estado.js';
 import { calendario, sumar, fechaAr } from './calendario.js';
 
 let $app, esc, avisar, ir, estado;
@@ -164,8 +165,8 @@ export async function vistaMisDatos(token) {
 }
 
 // ---------- panel ----------
-const SOLAPAS = [['', 'Inicio'], ['reservas', 'Reservas'], ['fechas', 'Disponibilidad'], ['seguro', 'Seguro'], ['datos', 'Datos y precios'], ['estadisticas', 'Estadísticas'], ['usuarios', 'Usuarios'], ['mail', 'Mail']];
-export const solapas = (actual) => `<nav class="fila-scroll solapas" aria-label="Administración">${SOLAPAS.filter(([id]) => estado.usuario.rol === 'admin' || !['datos', 'usuarios', 'estadisticas', 'seguro', 'mail'].includes(id))
+const SOLAPAS = [['', 'Inicio'], ['reservas', 'Reservas'], ['fechas', 'Disponibilidad'], ['seguro', 'Seguro'], ['datos', 'Datos y precios'], ['estadisticas', 'Estadísticas'], ['comentarios', 'Comentarios'], ['usuarios', 'Usuarios'], ['mail', 'Mail']];
+export const solapas = (actual) => `<nav class="fila-scroll solapas" aria-label="Administración">${SOLAPAS.filter(([id]) => estado.usuario.rol === 'admin' || !['datos', 'usuarios', 'estadisticas', 'comentarios', 'seguro', 'mail'].includes(id))
   .map(([id, n]) => `<a class="chip" href="#/admin${id ? `/${id}` : ''}" ${actual === id ? 'aria-pressed="true" aria-current="page"' : ''}>${n}</a>`).join('')}</nav>`;
 const marco = (id, titulo, html, accion = '') => { $app.innerHTML = `<div class="pantalla"><div class="cabecera"><div class="titulo"><h1>${titulo}</h1></div>${accion}</div>${solapas(id)}${html}</div>`; };
 const filaReserva = (x) => `<a class="fila" href="#/admin/reservas/${x.id}"><span><b>${esc(x.inquilino?.nombre || 'Sin nombre')}</b><span class="chico">${fechaAr(x.retiro_fecha)} al ${fechaAr(x.devolucion_fecha)} · ${x.numero} · ${plata(x.total, x.datos.moneda)}</span></span>${chapa(x.estado)}</a>`;
@@ -182,6 +183,7 @@ export async function vistaPanel(partes) {
     else if (seccion === 'seguro') await panelSeguro();
     else if (seccion === 'datos') await panelDatos();
     else if (seccion === 'mail') await panelMail();
+    else if (seccion === 'comentarios' && estado.usuario.rol === 'admin') await panelComentarios();
     else return false;
   } catch (e) { fallo(e); }
   return true;
@@ -197,6 +199,7 @@ async function panelInicio() {
     if (d.poliza_ultima < sumar(d.hoy, 45)) alertas.push([`La póliza vence el ${fechaAr(d.poliza_ultima)}: cargá la nueva`, 'seguro']);
   }
   if (d.pedidas) alertas.push([`${d.pedidas} ${d.pedidas === 1 ? 'reserva para confirmar' : 'reservas para confirmar'}`, 'reservas']);
+  if (d.comentarios && estado.usuario.rol === 'admin') alertas.push([`${d.comentarios} ${d.comentarios === 1 ? 'comentario para aprobar' : 'comentarios para aprobar'}`, 'comentarios']);
   const ing = Object.entries(d.ingresos).map(([m, n]) => plata(n, m)).join(' + ') || '$0';
   marco('', 'Panel', `
     <div class="resumen resumen-5"><div><b>${d.pedidas}</b><span>por confirmar</span></div><div><b>${d.proximas.length}</b><span>próximas salidas</span></div><div><b class="importe">${ing}</b><span>alquileres de este mes</span></div></div>
@@ -280,6 +283,21 @@ async function panelReserva(id) {
     },
   };
   $app.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', () => trabajar(b, ACC[b.dataset.a])));
+}
+
+// Comentarios de las fichas: se publican recién al aprobarlos.
+async function panelComentarios() {
+  const [{ comentarios }] = await Promise.all([api('/comentarios'), cargarGuia().catch(() => {})]);
+  const E = { pendiente: ['Para aprobar', 'aviso'], publicado: ['Publicado', 'ok'], oculto: ['Oculto', ''] };
+  const fila = (c) => `<article class="comentario"><div class="cabecera"><span><b>${esc(c.nombre || c.email)}</b> <span class="chico">${esc(c.email)}, ${new Date(c.creado_en).toLocaleDateString('es-AR')}</span></span><span class="estado ${E[c.estado][1]}">${E[c.estado][0]}</span></div>
+    <a href="#/lugar/${esc(c.codigo)}">${esc(estado.porCodigo[c.codigo]?.titulo || c.codigo)}</a><p>${esc(c.texto)}</p>
+    <div class="fila-acciones">${c.estado === 'publicado' ? '' : `<button class="btn btn-chico btn-cta" data-estado="publicado" data-id="${c.id}">Publicar</button>`}${c.estado === 'oculto' ? '' : `<button class="btn btn-chico" data-estado="oculto" data-id="${c.id}">Ocultar</button>`}</div></article>`;
+  marco('comentarios', 'Comentarios', comentarios.length ? caja('', comentarios.map(fila).join('')) : '<p class="bajada">Todavía nadie comentó. Cuando alguien escriba en la ficha de un lugar, lo aprobás acá.</p>');
+  $app.querySelectorAll('[data-estado]').forEach((b) => b.addEventListener('click', () => trabajar(b, async () => {
+    await api(`/comentarios/${b.dataset.id}`, { metodo: 'PUT', cuerpo: { estado: b.dataset.estado } });
+    avisar(b.dataset.estado === 'publicado' ? 'Publicado' : 'Oculto');
+    await panelComentarios();
+  })));
 }
 
 async function panelFechas() {

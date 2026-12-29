@@ -67,6 +67,7 @@ panel.get('/inicio', envolver(async (_req, res) => {
     hoy, ingresos, pedidas: lista.filter((x) => x.estado === 'pedida').length,
     en_viaje: firmes.find((x) => x.retiro_fecha <= hoy && x.devolucion_fecha >= hoy) || null,
     proximas: firmes.filter((x) => x.retiro_fecha > hoy).slice(0, 5),
+    comentarios: Number((await uno("SELECT COUNT(*) n FROM comentarios WHERE estado = 'pendiente'")).n),
     poliza: vigente, poliza_ultima: u?.hasta || null, datos_completos: !!(config.locador.dni && config.vehiculo.patente),
   });
 }));

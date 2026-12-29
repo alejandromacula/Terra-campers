@@ -3,6 +3,7 @@ import { estado, enViaje, esVisitado, marcar } from './estado.js';
 import { ico, icoDato } from './iconos.js';
 import * as offline from './offline.js';
 import { cargarRed, cercanos, corto, km, leerLinea, lugarA, mapaChico } from './mapa.js';
+import { api } from './api.js';
 import { conCuenta } from './cuenta.js';
 import { medir } from './medir.js';
 
@@ -105,6 +106,10 @@ export async function vistaLugar(codigo) {
     <section class="seccion"><h2>Para llegar</h2>${txt('Cómo llegar') ? `<p class="texto">${parrafo(txt('Cómo llegar'))}</p>` : ''}
       <dl class="datos">${L.datos.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(claro(v))}</dd></div>`).join('')}${otros.filter(([t]) => !L.datos.some(([k]) => k.toLowerCase().startsWith(t))).map(([t, , x]) => `<div><dt>${t === 'altura' ? 'Altura' : esc(t)}</dt><dd>${esc(claro(x))}</dd></div>`).join('')}</dl>
       <a class="btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${L.titulo}, ${L.ubicacion.replaceAll(' · ', ', ')}, Argentina`)}" target="_blank" rel="noopener">Abrir en Google Maps</a></section>
+    <section class="seccion" id="comentarios"><h2>¿Fuiste? Sumá lo que sabés</h2>
+      <p class="texto">Un consejo, algo que cambió o un dato que falta. Lo leemos y lo publicamos acá.</p>
+      <form novalidate><label class="campo"><span>Tu comentario</span><textarea name="texto" rows="3" maxlength="1000" required></textarea></label><p class="error" role="alert" hidden></p><button class="btn">Enviar comentario</button></form>
+      <div id="lista-comentarios"></div></section>
     <section class="seccion" id="cerca-lugar"><h2>Cerca de acá</h2><div class="mapa mapa-chico" data-mapa id="mapa-cerca"></div><div id="lista-cerca"></div></section>
     ${creditos.length ? `<p class="credito">Fotos: ${creditos.map((c) => c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.autor)}</a> (${esc(c.licencia)})` : `${esc(c.autor)} (${esc(c.licencia)})`).join(', ')}</p>` : ''}
   </div>`;
@@ -114,7 +119,7 @@ export async function vistaLugar(codigo) {
 
   const $a = acciones(`<button class="btn-redondo" data-accion="volver" aria-label="Volver">${ico.volver}</button><button class="btn-redondo" data-accion="compartir" aria-label="Compartir">${ico.compartir}</button>${corazon(codigo)}`);
   $a.querySelector('[data-accion=volver]').addEventListener('click', () => (history.length > 1 ? history.back() : ir('/explorar')));
-  $a.querySelector('[data-accion=compartir]').addEventListener('click', () => { medir('compartir', codigo); compartir(L.titulo, `${L.titulo}, ${L.ubicacion.replaceAll(' · ', ', ')}`, `${location.origin}/#/lugar/${codigo}?origen=compartido`); });
+  $a.querySelector('[data-accion=compartir]').addEventListener('click', () => { medir('compartir', codigo); compartir(L.titulo, `${L.titulo}, ${L.ubicacion.replaceAll(' · ', ', ')}`, `${location.origin}/#/lugar/${codigo}?o=c`); });
   $('[data-accion=fui]').addEventListener('click', (e) => {
     const b = e.currentTarget;
     conCuenta('Registrate para marcar los lugares a los que fuiste', () => {
@@ -135,6 +140,34 @@ export async function vistaLugar(codigo) {
   offline.guardado(L).then((g) => { if (g && $txt.isConnected) $txt.textContent = 'Guardado'; });
 
   $('a[href*="google.com/maps"]').addEventListener('click', () => medir('mapa_externo', codigo));
+
+  // ---- comentarios
+  const $c = $('#comentarios');
+  const verComentarios = async () => {
+    const { comentarios } = await api(`/comentarios/${codigo}`).catch(() => ({ comentarios: [] }));
+    if (!$c.isConnected) return;
+    $c.querySelector('#lista-comentarios').innerHTML = comentarios.map((c) => `<article class="comentario"><b>${esc(c.nombre)}</b> <span class="chico">${new Date(c.creado_en).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' })}${c.estado === 'pendiente' ? ', lo estamos leyendo' : ''}</span><p>${esc(c.texto)}</p>${c.mio ? `<button class="btn-texto" data-borrar="${c.id}">Borrar</button>` : ''}</article>`).join('');
+  };
+  $c.querySelector('form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = e.target; const $err = f.querySelector('.error'); const texto = f.texto.value.trim();
+    $err.hidden = true;
+    if (texto.length < 5) { $err.textContent = 'Escribí un poco más.'; $err.hidden = false; return; }
+    conCuenta('Registrate para enviar tu comentario', async () => {
+      const b = f.querySelector('button'); b.disabled = true;
+      try {
+        await api(`/comentarios/${codigo}`, { metodo: 'POST', cuerpo: { texto } });
+        medir('comentar', codigo); f.reset(); avisar('Gracias. Lo leemos y lo publicamos'); await verComentarios();
+      } catch (er) { $err.textContent = er.message; $err.hidden = false; }
+      b.disabled = false;
+    });
+  });
+  $c.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-borrar]');
+    if (!b || !confirm('¿Borrar tu comentario?')) return;
+    try { await api(`/comentarios/${b.dataset.borrar}`, { metodo: 'DELETE' }); await verComentarios(); } catch (er) { avisar(er.message); }
+  });
+  verComentarios();
 
   // ---- mapas
   if (planos[codigo]) {

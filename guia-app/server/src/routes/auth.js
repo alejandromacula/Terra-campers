@@ -24,14 +24,15 @@ r.post('/registro', limitar(10, 15), async (req, res, next) => {
 
     const previo = await uno('SELECT * FROM usuarios WHERE email = ?', [email]);
     // Una cuenta que quedó a medias (nunca confirmada y sin contraseña) se puede volver a registrar.
-    const aMedias = previo && !previo.clave_hash && !previo.email_confirmado && previo.rol === 'viajero';
+    // También quien solo dejó el mail para bajar una guía (sin nombre ni contraseña), aunque lo haya confirmado.
+    const aMedias = previo && !previo.clave_hash && previo.rol === 'viajero' && (!previo.email_confirmado || !previo.nombre);
     if ((previo && !aMedias) || config.adminEmails.includes(email)) {
       return res.status(409).json({ error: 'Ya hay una cuenta con ese mail. Entrá con tu contraseña.' });
     }
     const clave = await cifrarClave(req.body.clave);
     const datos = [nombre, apellido, req.body.acepta_promos ? 1 : 0, limpiar(req.body.region_interes, 40) || null, clave];
     let id = previo?.id;
-    if (aMedias) await pool.query('UPDATE usuarios SET nombre = ?, apellido = ?, acepta_promos = ?, region_interes = ?, clave_hash = ? WHERE id = ?', [...datos, id]);
+    if (aMedias) await pool.query('UPDATE usuarios SET nombre = ?, apellido = ?, acepta_promos = ?, region_interes = ?, clave_hash = ?, email_confirmado = 0, confirmado_en = NULL WHERE id = ?', [...datos, id]);
     else {
       const [ins] = await pool.query('INSERT INTO usuarios (nombre, apellido, acepta_promos, region_interes, clave_hash, email, origen) VALUES (?,?,?,?,?,?,?)',
         [...datos, email, limpiar(req.body.origen, 60) || null]);

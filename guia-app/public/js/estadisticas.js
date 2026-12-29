@@ -6,25 +6,35 @@ import { GUIAS } from './guias.js';
 
 const PANTALLA = { explorar: 'Explorar', lugar: 'Página de un lugar', viaje: 'Mi viaje', reservar: 'Reservar', perfil: 'Perfil', guia: 'Landing de una guía', datos: 'Datos del contrato', '': 'Otra' };
 const APARATO = { iphone: 'iPhone', android: 'Android', compu: 'Computadora', otro: 'Otro' };
-const ACCION = { guardar: 'Guardó con corazón', fui: 'Marcó que fue', sumar: 'Sumó al viaje', compartir: 'Compartió', buscar: 'Buscó', sin_resultado: 'Buscó y no encontró', sin_senal: 'Guardó para ver sin señal', registro: 'Se registró', guia_mail: 'Dejó el mail por la guía', guia_pdf: 'Abrió el PDF', reserva: 'Pidió una reserva', recorrido: 'Recorrido guiado', azar: 'Pidió un lugar al azar', mapa_externo: 'Abrió Google Maps', instagram: 'Fue a Instagram' };
+const ACCION = { guardar: 'Guardó con corazón', fui: 'Marcó que fue', sumar: 'Sumó al viaje', compartir: 'Compartió', comentar: 'Comentó', buscar: 'Buscó', sin_resultado: 'Buscó y no encontró', sin_senal: 'Guardó para ver sin señal', registro: 'Se registró', guia_mail: 'Dejó el mail por la guía', guia_pdf: 'Abrió el PDF', reserva: 'Pidió una reserva', recorrido: 'Recorrido guiado', azar: 'Pidió un lugar al azar', mapa_externo: 'Abrió Google Maps', instagram: 'Fue a Instagram' };
 const n0 = (x) => Math.round(x).toLocaleString('es-AR');
 const n1 = (x) => x.toLocaleString('es-AR', { maximumFractionDigits: 1 });
 const tiempo = (s) => { const x = Math.round(s); return x < 60 ? `${x} s` : x < 3600 ? `${Math.floor(x / 60)} min${x % 60 && x < 600 ? ` ${x % 60} s` : ''}` : `${Math.floor(x / 3600)} h ${Math.round((x % 3600) / 60)} min`; };
 const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '0%');
 const diaCorto = (d) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`;
 
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const DESTINOS = () => [...Object.entries(GUIAS).map(([id, g]) => [`/guia/${id}`, `Guía: ${g.nombre}`]), ['/explorar', 'Explorar'], ['/viaje', 'Mi viaje'], ['/reservar', 'Reservar'], ...(estado.guia?.lugares || []).map((L) => [`/lugar/${L.codigo}`, `Lugar: ${L.titulo}`])];
+const mover = (tipo, f, n) => { const x = new Date(`${f}T00:00:00Z`); if (tipo === 'mes') return new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + n, 1)).toISOString().slice(0, 10); return new Date(x.getTime() + n * (tipo === 'semana' ? 7 : 1) * 86400e3).toISOString().slice(0, 10); };
+
 export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) {
-  let dias = Number(params.get('dias')) || 30;
+  let tipo = ['dia', 'semana', 'mes', 'todo'].includes(params.get('periodo')) ? params.get('periodo') : 'mes';
+  let fecha = params.get('fecha') || '';
+  let origen = params.get('origen_filtro') || '';
   let orden = 'vistas';
   await cargarGuia().catch(() => {});
   const lugar = (c) => estado.porCodigo[c]?.titulo || c;
   const guia = (c) => GUIAS[c]?.nombre || c;
   $app.innerHTML = `<div class="pantalla"><div class="titulo"><h1>Estadísticas</h1></div>${solapas('estadisticas')}
-    <div class="fila-scroll" role="group" aria-label="Período">${[[1, 'Hoy'], [7, '7 días'], [30, '30 días'], [90, '90 días'], [365, 'Un año']].map(([d, t]) => `<button class="chip" data-dias="${d}" aria-pressed="${d === dias}">${t}</button>`).join('')}</div>
-    <div id="est" class="est" aria-live="polite"><p class="chico">Cargando…</p></div></div>`;
+    <div class="filtros-est"><div class="segmentos" role="group" aria-label="Período">${[['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes'], ['todo', 'Histórico']].map(([d, t]) => `<button data-periodo="${d}" aria-pressed="${d === tipo}">${t}</button>`).join('')}</div>
+      <div class="pasa-fecha"><button class="btn btn-chico" data-mueve="-1" aria-label="Período anterior">${ico.volver}</button><label><b id="que-fecha"></b><input type="date" id="fecha" aria-label="Elegir fecha"></label><button class="btn btn-chico" data-mueve="1" aria-label="Período siguiente">${ico.flecha}</button></div>
+      <label class="campo"><span>Origen</span><select id="origen"><option value="">Todos</option></select></label></div>
+    <div id="est" class="est"><p class="chico">Cargando…</p></div>
+    <section class="panel" id="enlaces"></section></div>`;
   const $e = $app.querySelector('#est');
   let d = null;
 
+  const deDonde = (c) => d.nombres[c] || { directo: 'Directo', compartido: 'Compartido por alguien', instagram: 'Instagram, sin link propio' }[c] || c;
   const caja = (t, sub, h, x = '') => `<section class="panel ${x}"><div><h2>${t}</h2>${sub ? `<p class="chico">${sub}</p>` : ''}</div>${h}</section>`;
   const vacio = '<p class="chico">Todavía no hay datos en este período.</p>';
   // Barras horizontales: nombre, valor y, abajo, un detalle opcional.
@@ -37,26 +47,31 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
     return `<small class="${x > 0 ? 'sube' : x < 0 ? 'baja' : ''}">${x > 0 ? '▲ ' : x < 0 ? '▼ ' : ''}${x ? `${Math.abs(x)}% ${x > 0 ? 'más' : 'menos'} que antes` : 'igual que antes'}</small>`;
   };
   const tarjetas = () => {
-    const { ahora: a, antes: b } = d;
+    const { ahora: a } = d; const b = d.antes || {};
     return `<div class="cifras-est">${[['Personas', n0(a.visitantes), a.visitantes, b.visitantes], ['Visitas', n0(a.visitas), a.visitas, b.visitas], ['Tiempo por visita', tiempo(a.segundos), a.segundos, b.segundos], ['Lugares por visita', n1(a.lugares), a.lugares, b.lugares],
       ['Se registraron', n0(a.registros), a.registros, b.registros], ['Mails por guías', n0(a.mails), a.mails, b.mails], ['Abrieron el PDF', n0(a.pdf), a.pdf, b.pdf], ['Pidieron reserva', n0(a.reservas), a.reservas, b.reservas]]
-      .map(([t, v, x, y]) => `<div><span>${t}</span><b>${v}</b>${cambio(x, y, b.visitas)}</div>`).join('')}</div>`;
+      .map(([t, v, x, y]) => `<div><span>${t}</span><b>${v}</b>${cambio(x, y, b.visitas || 0)}</div>`).join('')}</div>`;
   };
 
-  // Columnas por día (por semana si el período es largo).
+  // Columnas por hora, día, semana o mes, según lo largo del período.
   const columnas = () => {
-    let s = d.serie;
-    if (s.length > 92) { const w = []; for (let i = s.length; i > 0; i -= 7) { const g = s.slice(Math.max(0, i - 7), i); w.unshift({ dia: g[0].dia, hasta: g.at(-1).dia, visitas: g.reduce((t, x) => t + x.visitas, 0) }); } s = w; }
+    let s = d.serie.map((x) => ({ ...x, n: d.periodo.tipo === 'dia' ? `${Number(x.dia)} h` : diaCorto(x.dia) }));
+    let sub = d.periodo.tipo === 'dia' ? 'Por hora' : 'Por día';
+    if (s.length > 366) {
+      const m = {}; s.forEach((x) => { const k = x.dia.slice(0, 7); (m[k] ||= { dia: k, n: `${MESES[Number(k.slice(5)) - 1].slice(0, 3)} ${k.slice(2, 4)}`, visitas: 0 }).visitas += x.visitas; }); s = Object.values(m); sub = 'Por mes';
+    } else if (s.length > 62) {
+      const w = []; for (let i = s.length; i > 0; i -= 7) { const g = s.slice(Math.max(0, i - 7), i); w.unshift({ dia: g[0].dia, n: g[0].n, largo: `${g[0].n} al ${g.at(-1).n}`, visitas: g.reduce((t, x) => t + x.visitas, 0) }); } s = w; sub = 'Por semana';
+    }
     if (s.length < 2) return '';
     const tope = Math.max(1, ...s.map((x) => x.visitas));
     const paso = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 50000].find((x) => x * 4 >= tope) || tope / 4;
     const max = Math.max(paso * Math.ceil(tope / paso), 1);
     const marcas = Array.from({ length: Math.round(max / paso) + 1 }, (_, i) => i * paso);
     const cada = Math.ceil(s.length / 7);
-    return caja('Visitas', d.serie.length > 92 ? 'Por semana' : 'Por día', `<div class="cols"><div class="cols-eje" aria-hidden="true">${marcas.map((m) => `<span style="bottom:${(m / max) * 100}%">${n0(m)}</span>`).join('')}</div>
-      <div class="cols-area"><div class="cols-barras">${marcas.map((m) => `<hr style="bottom:${(m / max) * 100}%">`).join('')}${s.map((x) => `<button type="button" aria-label="${diaCorto(x.dia)}${x.hasta ? ` al ${diaCorto(x.hasta)}` : ''}: ${n0(x.visitas)} visitas" data-globito="${n0(x.visitas)} ${x.visitas === 1 ? 'visita' : 'visitas'}|${diaCorto(x.dia)}${x.hasta ? ` al ${diaCorto(x.hasta)}` : ''}"><i style="height:${(x.visitas / max) * 100}%"></i></button>`).join('')}</div>
-      <div class="cols-pie" aria-hidden="true">${s.map((x, i) => `<span>${(s.length - 1 - i) % cada === 0 ? diaCorto(x.dia) : ''}</span>`).join('')}</div></div></div>
-      <details><summary>Ver en tabla</summary>${tabla(['Fecha', 'Visitas'], s.map((x) => [diaCorto(x.dia), n0(x.visitas)]))}</details>`, 'ancha');
+    return caja('Visitas', sub, `<div class="cols"><div class="cols-eje" aria-hidden="true">${marcas.map((m) => `<span style="bottom:${(m / max) * 100}%">${n0(m)}</span>`).join('')}</div>
+      <div class="cols-area"><div class="cols-barras">${marcas.map((m) => `<hr style="bottom:${(m / max) * 100}%">`).join('')}${s.map((x) => `<button type="button" aria-label="${x.largo || x.n}: ${n0(x.visitas)} visitas" data-globito="${n0(x.visitas)} ${x.visitas === 1 ? 'visita' : 'visitas'}|${x.largo || x.n}"><i style="height:${(x.visitas / max) * 100}%"></i></button>`).join('')}</div>
+      <div class="cols-pie" aria-hidden="true">${s.map((x, i) => `<span>${(s.length - 1 - i) % cada === 0 ? x.n : ''}</span>`).join('')}</div></div></div>
+      <details><summary>Ver en tabla</summary>${tabla(['Fecha', 'Visitas'], s.map((x) => [x.largo || x.n, n0(x.visitas)]))}</details>`, 'ancha');
   };
 
   const embudo = () => {
@@ -97,8 +112,18 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
     if (g) o.push(`La guía que mejor funciona es <b>${esc(guia(g.clave))}</b>: dejaron el mail ${pct(g.mails, g.vieron)} de quienes la vieron.`);
     if (e.reservar >= 10 && e.pidieron / e.reservar < 0.1) o.push(`${n0(e.reservar)} personas miraron Reservar y ${e.pidieron === 1 ? 'pidió una' : `pidieron ${n0(e.pidieron)}`}. Mirá si el precio, las fechas o el formulario las frenan.`);
     const r = d.origenes.filter((x) => x.visitas >= 10).sort((x, y) => y.segundos - x.segundos)[0];
-    if (r && d.origenes.length > 1) o.push(`Quienes llegan desde <b>${esc(r.clave)}</b> son los que más tiempo se quedan (${tiempo(r.segundos)}).`);
+    if (r && d.origenes.length > 1) o.push(`Quienes llegan desde <b>${esc(deDonde(r.clave))}</b> son los que más tiempo se quedan (${tiempo(r.segundos)}).`);
     return o.length ? caja('Para tener en cuenta', '', `<ul class="ideas">${o.slice(0, 5).map((x) => `<li>${x}</li>`).join('')}</ul>`, 'ancha') : '';
+  };
+
+  // Quién dejó el mail por una guía y si abrió el que le mandamos.
+  const mails = () => {
+    const c = d.confirmacion;
+    if (!c.pedidos) return caja('Mails de las guías', '', vacio, 'ancha');
+    const estadoDe = (x) => (x.confirmado_en ? `<span class="estado ok">Confirmó en ${tiempo(x.tardo)}</span>` : x.mail_enviado ? '<span class="estado aviso">Todavía no lo abrió</span>' : '<span class="estado">No se le mandó</span>');
+    return caja('Mails de las guías', 'Confirma quien toca el link del mail que le mandamos', `${barras([{ t: 'Dejaron el mail', v: c.pedidos }, { t: 'Se les mandó', v: c.enviados }, { t: 'Confirmaron', v: c.confirmados, s: c.enviados ? `${pct(c.confirmados, c.enviados)} de los enviados${c.mitad === null ? '' : `. La mitad tardó ${tiempo(c.mitad)} o menos`}` : '' }], c.pedidos)}
+      ${c.enviados ? '' : '<p class="faltan-mail">Para mandar el mail y saber quién confirma, conectá Gmail en la solapa <a href="#/admin/mail">Mail</a>.</p>'}
+      <details><summary>Ver los últimos ${d.mails.length}</summary>${tabla(['Mail', 'Guía', 'Cuándo', 'Origen', 'Estado'], d.mails.map((x) => [esc(x.email), esc(guia(x.guia)), new Date(x.pedido_en).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires' }), esc(deDonde(x.origen)), estadoDe(x)]))}</details>`, 'ancha');
   };
 
   const PASOS = 7;
@@ -111,7 +136,8 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
     const p = d.pantallas.filter((x) => x.clave);
     $e.innerHTML = `${tarjetas()}${ideas()}${columnas()}
       <div class="est-dos">${embudo()}
-      ${caja('De dónde vienen', 'Usá ?origen=nombre en cada link para distinguir publicaciones', tabla(['Origen', 'Visitas', 'Tiempo', 'Registros', 'Reservas'], d.origenes.map((x) => [esc(x.clave), n0(x.visitas), tiempo(x.segundos), n0(x.registros), n0(x.reservas)])))}</div>
+      ${caja('De dónde vienen', 'Creá un link para cada publicación, al final de esta página', tabla(['Origen', 'Visitas', 'Tiempo', 'Mails', 'Registros', 'Reservas'], d.origenes.map((x) => [esc(deDonde(x.clave)), n0(x.visitas), tiempo(x.segundos), n0(x.mails), n0(x.registros), n0(x.reservas)])))}</div>
+      ${mails()}
       ${caja('Lugares', 'Tocá el título de una columna para ordenar', `<div id="t-lugares">${lugares(false)}</div>`, 'ancha')}
       <div class="est-dos">
       ${caja('De un lugar a otro', 'Lo que miran después, en la misma visita', barras(d.seguidos.map((x) => { const [a, b] = x.clave.split('>'); return { t: `${lugar(a)} → ${lugar(b)}`, v: x.n }; })))}
@@ -123,22 +149,67 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
         <h3>Con qué entran</h3>${barras(d.aparatos.map((x) => ({ t: APARATO[x.clave], v: x.n, s: x.instaladas ? `${n0(x.instaladas)} con la app instalada` : '' })))}`)}
       ${caja('Qué buscan', '', `${barras(d.busquedas.map((x) => ({ t: x.clave, v: x.n })))}${d.vacias.length ? `<h3>Buscaron y no encontraron</h3>${barras(d.vacias.map((x) => ({ t: x.clave, v: x.n })))}` : ''}`)}
       ${recorrido()}</div>
-      ${caja('Últimas visitas', 'Con nombre solo si entraron con su cuenta. Tocá una para ver qué hizo', d.visitas.length ? `<div id="ultimas">${d.visitas.map((x, i) => `<button class="renglon" ${i > 14 ? 'hidden' : ''} data-visita="${esc(x.id)}" aria-expanded="false"><span><b>${esc(x.nombre || x.email || 'Sin cuenta')}</b><span class="chico">${new Date(x.inicio).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires' })}, ${APARATO[x.dispositivo]}, desde ${esc(x.origen)}${x.numero > 1 ? `, visita n.º ${x.numero}` : ''}</span></span>
+      ${caja('Últimas visitas', 'Con nombre solo si entraron con su cuenta. Tocá una para ver qué hizo', d.visitas.length ? `<div id="ultimas">${d.visitas.map((x, i) => `<button class="renglon" ${i > 14 ? 'hidden' : ''} data-visita="${esc(x.id)}" aria-expanded="false"><span><b>${esc(x.nombre || x.email || 'Sin cuenta')}</b><span class="chico">${new Date(x.inicio).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires' })}, ${APARATO[x.dispositivo]}, desde ${esc(deDonde(x.origen))}${x.numero > 1 ? `, visita n.º ${x.numero}` : ''}</span></span>
         <span class="chico der">${tiempo(x.segundos)}<br>${n0(x.lugares)} ${x.lugares === 1 ? 'lugar' : 'lugares'}</span></button><div class="pasos-visita" hidden></div>`).join('')}</div>${d.visitas.length > 15 ? '<button class="btn btn-chico" data-mas-visitas>Ver más</button>' : ''}` : vacio, 'ancha')}
       <p class="chico">Se mide con un número al azar guardado en cada teléfono, sin la dirección IP ni servicios de terceros. Tus propias visitas como administrador no cuentan. Los datos se borran a los 24 meses.</p>`;
   };
 
+  const nombrePeriodo = () => {
+    const { tipo: t, primero: a, ultimo: b, hoy } = d.periodo; const m = (f) => MESES[Number(f.slice(5, 7)) - 1];
+    if (t === 'dia') return a === hoy ? 'Hoy' : `${Number(a.slice(8))} de ${m(a)}`;
+    if (t === 'semana') return `${Number(a.slice(8))}${m(a) === m(b) ? '' : ` de ${m(a)}`} al ${Number(b.slice(8))} de ${m(b)}`;
+    if (t === 'mes') return `${m(a)} ${a.slice(0, 4)}`;
+    return `Desde el ${diaCorto(a)}/${a.slice(0, 4)}`;
+  };
   const cargar = async () => {
     $e.classList.add('espera');
-    try { d = await api(`/estadisticas?dias=${dias}`); if ($e.isConnected) pintar(); } catch (e) { $e.innerHTML = `<p class="error">${esc(e.message)}</p>`; }
+    const q = new URLSearchParams({ periodo: tipo, ...(fecha ? { fecha } : {}), ...(origen ? { origen } : {}) });
+    try {
+      const x = await api(`/estadisticas?${q}`);
+      if (!$e.isConnected) return;
+      d = x; fecha = d.periodo.fecha;
+      const t = d.periodo.tipo === 'todo';
+      $app.querySelector('#que-fecha').textContent = nombrePeriodo();
+      const $f = $app.querySelector('#fecha'); $f.value = fecha; $f.max = d.periodo.hoy; $f.disabled = t;
+      $app.querySelector('[data-mueve="-1"]').disabled = t; $app.querySelector('[data-mueve="1"]').disabled = t || d.periodo.en_curso;
+      const claves = [...new Set([...d.todos_origenes.map((o) => o.clave), ...(origen ? [origen] : [])])];
+      const $o = $app.querySelector('#origen');
+      $o.replaceChildren(new Option('Todos', ''), ...claves.map((c) => new Option(deDonde(c), c))); $o.value = origen;
+      history.replaceState(null, '', `#/admin/estadisticas?periodo=${tipo}${t ? '' : `&fecha=${fecha}`}${origen ? `&origen_filtro=${encodeURIComponent(origen)}` : ''}`);
+      pintar();
+    } catch (e) { $e.innerHTML = `<p class="error">${esc(e.message)}</p>`; }
     $e.classList.remove('espera');
   };
-  $app.querySelectorAll('[data-dias]').forEach((b) => b.addEventListener('click', () => {
-    dias = Number(b.dataset.dias);
-    $app.querySelectorAll('[data-dias]').forEach((x) => x.setAttribute('aria-pressed', x === b));
-    history.replaceState(null, '', `#/admin/estadisticas?dias=${dias}`);
+  $app.querySelectorAll('[data-periodo]').forEach((b) => b.addEventListener('click', () => {
+    tipo = b.dataset.periodo;
+    $app.querySelectorAll('[data-periodo]').forEach((x) => x.setAttribute('aria-pressed', x === b));
     cargar();
   }));
+  $app.querySelectorAll('[data-mueve]').forEach((b) => b.addEventListener('click', () => { fecha = mover(tipo, fecha, Number(b.dataset.mueve)); cargar(); }));
+  $app.querySelector('#fecha').addEventListener('change', (ev) => { if (ev.target.value) { fecha = ev.target.value; cargar(); } });
+  $app.querySelector('#origen').addEventListener('change', (ev) => { origen = ev.target.value; cargar(); });
+
+  // ---- links para publicaciones
+  const $l = $app.querySelector('#enlaces');
+  const pintarEnlaces = async () => {
+    const { base, enlaces } = await api('/enlaces');
+    const destinos = DESTINOS(); const nombre = Object.fromEntries(destinos);
+    $l.innerHTML = `<div><h2>Links para publicaciones</h2><p class="chico">Uno por cada reel, historia o carrusel. Quien lo abre ve una dirección corta; el nombre lo ves solo vos.</p></div>
+      <form class="form-link" novalidate><label class="campo"><span>Nombre</span><input name="nombre" maxlength="80" placeholder="Reel de los lagos" required></label>
+        <label class="campo"><span>Lleva a</span><select name="destino">${destinos.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}</select></label>
+        <button class="btn btn-cta">Crear link</button></form><p class="error" role="alert" hidden></p>
+      ${enlaces.map((x) => `<div class="fila"><span><b>${esc(x.nombre)}</b><span class="chico">${esc(base.replace(/^https?:\/\//, ''))}${esc(x.codigo)}</span><span class="chico">${esc(nombre[x.destino] || x.destino)}, ${n0(Number(x.visitas))} ${Number(x.visitas) === 1 ? 'visita' : 'visitas'} de ${n0(Number(x.personas))} ${Number(x.personas) === 1 ? 'persona' : 'personas'}</span></span>
+        <button class="btn btn-chico" data-copiar="${esc(base + x.codigo)}">Copiar</button></div>`).join('')}`;
+    $l.querySelector('form').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const $err = $l.querySelector('.error');
+      try { await api('/enlaces', { metodo: 'POST', cuerpo: Object.fromEntries(new FormData(ev.target)) }); await pintarEnlaces(); avisar('Link creado'); } catch (e) { $err.textContent = e.message; $err.hidden = false; }
+    });
+  };
+  $l.addEventListener('click', async (ev) => {
+    const b = ev.target.closest('[data-copiar]'); if (!b) return;
+    try { await navigator.clipboard.writeText(b.dataset.copiar); avisar('Link copiado'); } catch { avisar(b.dataset.copiar); }
+  });
   $e.addEventListener('click', async (ev) => {
     const o = ev.target.closest('[data-orden]'); const v = ev.target.closest('[data-visita]');
     if (o) { orden = o.dataset.orden; $e.querySelector('#t-lugares').innerHTML = lugares(false); $e.querySelector(`[data-orden="${orden}"]`).focus(); }
@@ -168,5 +239,5 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
   ['pointermove', 'focusin', 'click'].forEach((t) => $e.addEventListener(t, mostrar));
   ['pointerleave', 'focusout'].forEach((t) => $e.addEventListener(t, () => { $g.hidden = true; }));
   addEventListener('scroll', () => { $g.hidden = true; }, { passive: true });
-  await cargar();
+  await Promise.all([cargar(), pintarEnlaces().catch((e) => { $l.innerHTML = `<p class="error">${esc(e.message)}</p>`; })]);
 }

@@ -3,12 +3,12 @@
 Web que se instala en el teléfono como app ("Agregar a inicio"). Se usa sin cuenta; para guardar algo pide registrarse.
 
 - **Explorar** (`#/explorar`): 154 lugares por zona, buscador, mapa y un lugar al azar.
-- **Ficha de cada lugar** (`#/lugar/AUS-06`): historia, qué hacer, senderos y consejos en carruseles, apartado para casa rodante, mapas y lugares cercanos con kilómetros por ruta.
+- **Ficha de cada lugar** (`#/lugar/AUS-06`): historia, qué hacer, senderos y consejos en carruseles, apartado para casa rodante, mapas, lugares cercanos con kilómetros por ruta y comentarios de la gente (se publican al aprobarlos en el panel).
 - **Mi viaje** (`#/viaje`): se marca la salida en el mapa y se suman lugares cercanos. Funciona sin cuenta; para guardarlo o verlo sin señal hay que registrarse.
-- **Landings de guías** (`#/guia/siete-lagos?origen=reel1`): piden el mail y entregan el PDF. Una por guía.
+- **Landings de guías** (`#/guia/siete-lagos`): piden el mail y entregan el PDF. Una por guía.
 - **Reservar** (`#/reservar`): se piden las fechas con nombre, WhatsApp y mail, sin cuenta. Los datos del contrato se completan después, con un link personal.
 - **Recorrido guiado** la primera vez que se abre. Se repite desde Perfil.
-- **Administración** (`#/admin`): reservas y contratos en PDF (solo se bajan desde acá), disponibilidad, seguro, datos y precios, estadísticas, usuarios y mail.
+- **Administración** (`#/admin`): reservas y contratos en PDF (solo se bajan desde acá), disponibilidad, seguro, datos y precios, estadísticas, comentarios, usuarios y mail.
 
 ## Estructura
 
@@ -90,7 +90,9 @@ Los PDF van en `guia-app/guias/<id>.pdf`. Si falta uno, su landing muestra "Ver 
 
 ### Estadísticas
 
-La medición es propia (`public/js/medir.js`): pantallas, tiempo a la vista, hasta dónde se baja y acciones. Usa un número al azar por teléfono, no guarda la IP, no cuenta a administradores y borra lo que tiene más de 24 meses. Para distinguir publicaciones, sumá `?origen=nombre` a cada link.
+La medición es propia (`public/js/medir.js`): pantallas, tiempo a la vista, hasta dónde se baja y acciones. Usa un número al azar por teléfono, no guarda la IP, no cuenta a administradores y borra lo que tiene más de 24 meses. Para distinguir publicaciones se crean links cortos (`/g/<codigo>`) desde Estadísticas: el nombre se ve solo en el panel y la dirección queda limpia al entrar.
+
+Se filtra por día, semana, mes o histórico, y por origen. Un mail de guía cuenta como confirmado cuando se abre el link que le llegó a esa persona (hace falta Gmail conectado).
 
 ### Mapas y textos de la app
 

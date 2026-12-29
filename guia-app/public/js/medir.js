@@ -13,15 +13,29 @@ const PAUSA = 30 * 60e3; // después de media hora sin uso empieza otra visita
 function deSesion() {
   let s = null;
   try { s = JSON.parse(sessionStorage.getItem('tc-visita')); } catch { /* sin almacenamiento */ }
+  // Entrar por otro link cuenta como otra visita, para no mezclar publicaciones.
+  if (dicho && s && s.o !== dicho) { s = null; sesion = null; }
   s = s && Date.now() - s.t < PAUSA ? s : (sesion && Date.now() - sesion.t < PAUSA ? sesion : { id: id(), o: origen() });
-  s.t = Date.now(); sesion = s;
+  s.t = Date.now(); sesion = s; dicho = '';
   try { sessionStorage.setItem('tc-visita', JSON.stringify(s)); } catch { /* sin almacenamiento */ }
   return s;
 }
+// Los links cortos (/g/<codigo>) y los compartidos (?o=c) dicen de dónde se viene. Se leen una vez y se sacan de la dirección.
+let dicho = '';
+export function llegarPor(codigo) { dicho = `g:${codigo}`; }
+export const origenActual = () => deSesion().o;
+export function limpiarDireccion() {
+  const [ruta, q = ''] = location.hash.split('?');
+  const h = new URLSearchParams(q); const b = new URLSearchParams(location.search);
+  const uno = (k) => h.get(k) || b.get(k);
+  const o = uno('o') === 'c' ? 'compartido' : uno('origen') || uno('utm_source');
+  if (o) dicho = o.toLowerCase().slice(0, 60);
+  let saco = false;
+  for (const p of [h, b]) for (const k of [...p.keys()]) if (k === 'o' || k === 'origen' || k.startsWith('utm_') || k === 'fbclid' || k === 'igsh') { p.delete(k); saco = true; }
+  if (saco) history.replaceState(null, '', `${location.pathname}${b.size ? `?${b}` : ''}${ruta}${h.size ? `?${h}` : ''}`);
+}
 function origen() {
-  const q = new URLSearchParams(location.hash.split('?')[1] || location.search);
-  const o = q.get('origen') || q.get('utm_source');
-  if (o) return o.slice(0, 60);
+  if (dicho) return dicho;
   if (/Instagram/.test(navigator.userAgent)) return 'instagram';
   if (/FBAN|FBAV/.test(navigator.userAgent)) return 'facebook';
   try { const h = new URL(document.referrer).hostname.replace(/^(www|l|m|lm)\./, ''); if (h && h !== location.hostname.replace(/^www\./, '')) return h.slice(0, 60); } catch { /* entrada directa */ }

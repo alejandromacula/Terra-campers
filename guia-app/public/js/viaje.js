@@ -73,7 +73,7 @@ export async function vistaViaje() {
     $('#cambiar-salida').addEventListener('click', () => { abriendoSalida = true; elegido = ''; pintar(true); window.scrollTo(0, 0); });
     const $a = acciones(v.lugares.length ? `<button class="btn btn-icono" aria-label="Compartir el viaje">${ico.compartir}</button>` : '');
     $a.querySelector('button')?.addEventListener('click', () => { medir('compartir', 'viaje'); compartir(v.nombre,
-      `${v.nombre}\n${v.inicio ? `Salida: ${v.inicio.nombre}\n` : ''}${lugaresDe(v).map((L, i) => `${i + 1}. ${L.titulo} (${L.ubicacion})`).join('\n')}`, `${location.origin}/?origen=compartido`); });
+      `${v.nombre}\n${v.inicio ? `Salida: ${v.inicio.nombre}\n` : ''}${lugaresDe(v).map((L, i) => `${i + 1}. ${L.titulo} (${L.ubicacion})`).join('\n')}`, `${location.origin}/?o=c`); });
   };
 
   const marcarSalida = (i) => {

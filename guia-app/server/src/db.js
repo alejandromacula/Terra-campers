@@ -98,6 +98,39 @@ const ESQUEMA = [
     INDEX (creado_en, tipo), INDEX (visita_id, id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
+  // Comentarios de la gente en la ficha de cada lugar. Se publican cuando el administrador los aprueba.
+  `CREATE TABLE IF NOT EXISTS comentarios (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    usuario_id INT UNSIGNED NOT NULL,
+    codigo VARCHAR(10) NOT NULL,
+    texto VARCHAR(1000) NOT NULL,
+    estado ENUM('pendiente','publicado','oculto') NOT NULL DEFAULT 'pendiente',
+    creado_en DATETIME NOT NULL,
+    FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE CASCADE,
+    INDEX (codigo, estado), INDEX (estado, creado_en)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  // Links cortos para publicaciones: terracampers.com.ar/g/<codigo>. El nombre solo se ve en el panel.
+  `CREATE TABLE IF NOT EXISTS enlaces (
+    codigo VARCHAR(12) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+    nombre VARCHAR(80) NOT NULL,
+    destino VARCHAR(80) NOT NULL,
+    creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  // Cada pedido de una guía y si se abrió el link que llegó al mail (así se sabe que el mail es de verdad).
+  `CREATE TABLE IF NOT EXISTS pedidos_guia (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    usuario_id INT UNSIGNED NOT NULL,
+    guia VARCHAR(30) NOT NULL,
+    token_hash CHAR(64) NOT NULL UNIQUE,
+    origen VARCHAR(60) NOT NULL DEFAULT 'directo',
+    mail_enviado TINYINT(1) NOT NULL DEFAULT 0,
+    pedido_en DATETIME NOT NULL,
+    confirmado_en DATETIME NULL,
+    FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE CASCADE,
+    INDEX (pedido_en)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
   // ---- alquileres ----
   // Datos del locador, la camioneta y valores habituales (una sola fila).
   `CREATE TABLE IF NOT EXISTS configuracion (

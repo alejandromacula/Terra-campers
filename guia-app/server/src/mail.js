@@ -108,7 +108,7 @@ export function mailIngresar(usuario, link) {
 }
 
 export function mailGuia(email, guia) {
-  const link = `${config.baseUrl}/api/guias/${guia.id}.pdf`;
+  const link = `${config.baseUrl}/api/guias/mail/${guia.token}`;
   return enviar(email, `La guía de ${guia.nombre} · Terra Campers`, plantilla({
     titulo: guia.nombre, texto: 'Acá tenés la guía. Bajala con wifi antes de salir.', boton: 'Descargar PDF', link,
     pie: `También podés organizar tu viaje en el mapa, gratis: ${config.baseUrl}/#/viaje`,

@@ -5,7 +5,7 @@ import { limitar, requiereRol } from '../auth.js';
 
 const ID = /^[0-9a-f-]{32,36}$/i;
 // pantalla: se vio una pantalla · sigue: volvió a la misma después de cambiar de app (suma tiempo, no una vista más).
-const TIPOS = new Set(['pantalla', 'sigue', 'guardar', 'fui', 'sumar', 'compartir', 'buscar', 'sin_resultado', 'sin_senal', 'registro', 'guia_mail', 'guia_pdf', 'reserva', 'recorrido', 'azar', 'mapa_externo', 'instagram']);
+const TIPOS = new Set(['pantalla', 'sigue', 'guardar', 'fui', 'sumar', 'compartir', 'comentar', 'buscar', 'sin_resultado', 'sin_senal', 'registro', 'guia_mail', 'guia_pdf', 'reserva', 'recorrido', 'azar', 'mapa_externo', 'instagram']);
 const PANTALLAS = new Set(['explorar', 'lugar', 'viaje', 'reservar', 'perfil', 'guia', 'datos', '']);
 const MESES_GUARDADOS = 24;
 const HORA_AR = 3; // Argentina no cambia la hora: siempre UTC-3
@@ -43,71 +43,107 @@ eventos.post('/', limitar(600, 15), envolver(async (req, res) => {
 export const estadisticas = Router();
 estadisticas.use(requiereRol('admin'), (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
-const VISTAS = "tipo IN ('pantalla','sigue')";
 const num = (x) => (x === null || x === undefined ? 0 : Number(x));
 
-async function totales(desde, hasta) {
-  const p = [desde, hasta];
+// Condición de fechas y, si se eligió, de origen. Siempre sobre la tabla visitas con alias v.
+const filtro = (desde, hasta, origen) => ({ sql: `v.inicio >= ? AND v.inicio < ?${origen ? ' AND v.origen = ?' : ''}`, p: origen ? [desde, hasta, origen] : [desde, hasta] });
+
+async function totales(desde, hasta, origen) {
+  const f = filtro(desde, hasta, origen);
   const [v, e, u, r] = await Promise.all([
-    uno(`SELECT COUNT(*) visitas, COUNT(DISTINCT visitante) visitantes FROM visitas WHERE inicio >= ? AND inicio < ?`, p),
+    uno(`SELECT COUNT(*) visitas, COUNT(DISTINCT v.visitante) visitantes FROM visitas v WHERE ${f.sql}`, f.p),
     uno(`SELECT SUM(e.segundos) segundos, SUM(e.tipo = 'pantalla') vistas, SUM(e.tipo = 'pantalla' AND e.pantalla = 'lugar') lugares,
-      SUM(e.tipo = 'guia_mail') mails, SUM(e.tipo = 'guia_pdf') pdf FROM eventos e JOIN visitas v ON v.id = e.visita_id WHERE v.inicio >= ? AND v.inicio < ?`, p),
-    uno("SELECT COUNT(*) n FROM usuarios WHERE rol = 'viajero' AND clave_hash IS NOT NULL AND creado_en >= ? AND creado_en < ?", p),
-    uno('SELECT COUNT(*) n FROM reservas WHERE creado_en >= ? AND creado_en < ?', p),
+      SUM(e.tipo = 'guia_mail') mails, SUM(e.tipo = 'guia_pdf') pdf, SUM(e.tipo = 'registro') registros, SUM(e.tipo = 'reserva') reservas FROM eventos e JOIN visitas v ON v.id = e.visita_id WHERE ${f.sql}`, f.p),
+    origen ? null : uno("SELECT COUNT(*) n FROM usuarios WHERE rol = 'viajero' AND clave_hash IS NOT NULL AND creado_en >= ? AND creado_en < ?", [desde, hasta]),
+    origen ? null : uno('SELECT COUNT(*) n FROM reservas WHERE creado_en >= ? AND creado_en < ?', [desde, hasta]),
   ]);
   const visitas = num(v.visitas);
   return {
     visitas, visitantes: num(v.visitantes), segundos: visitas ? num(e.segundos) / visitas : 0, vistas: visitas ? num(e.vistas) / visitas : 0, lugares: visitas ? num(e.lugares) / visitas : 0,
-    mails: num(e.mails), pdf: num(e.pdf), registros: num(u.n), reservas: num(r.n),
+    mails: num(e.mails), pdf: num(e.pdf), registros: num(origen ? e.registros : u.n), reservas: num(origen ? e.reservas : r.n),
   };
 }
 
+const DIA = 86400e3;
+// Las fechas van como AAAA-MM-DD de Argentina; acá se pasan a la hora UTC en que empieza ese día.
+const inicioDe = (f) => new Date(Date.parse(`${f}T00:00:00Z`) + HORA_AR * 3600e3);
+const fechaDe = (d) => new Date(d.getTime() - HORA_AR * 3600e3).toISOString().slice(0, 10);
+async function periodo(q) {
+  const tipo = ['dia', 'semana', 'mes', 'todo'].includes(q.periodo) ? q.periodo : 'mes';
+  const hoy = fechaDe(new Date());
+  let f = /^\d{4}-\d{2}-\d{2}$/.test(q.fecha || '') && !Number.isNaN(Date.parse(q.fecha)) ? q.fecha : hoy;
+  if (f > hoy) f = hoy;
+  const x = new Date(`${f}T00:00:00Z`);
+  const mas = (n) => new Date(x.getTime() + n * DIA).toISOString().slice(0, 10);
+  let a; let b; let previo;
+  if (tipo === 'dia') { a = f; b = mas(1); previo = mas(-1); }
+  if (tipo === 'semana') { const d = (x.getUTCDay() + 6) % 7; a = mas(-d); b = mas(7 - d); previo = mas(-d - 7); }
+  if (tipo === 'mes') { const m = (n) => new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + n, 1)).toISOString().slice(0, 10); a = m(0); b = m(1); previo = m(-1); }
+  if (tipo === 'todo') { const v = await uno('SELECT MIN(inicio) i FROM visitas'); a = v.i ? fechaDe(new Date(v.i)) : hoy; b = fechaDe(new Date(Date.now() + DIA)); }
+  const desde = inicioDe(a); const hasta = inicioDe(b);
+  let antes = null;
+  if (previo) {
+    // Si el período todavía no terminó, se compara con la misma cantidad de tiempo del anterior.
+    const va = Math.min(Date.now(), hasta.getTime()) - desde.getTime();
+    antes = [inicioDe(previo), Date.now() < hasta.getTime() ? new Date(Math.min(inicioDe(previo).getTime() + va, desde.getTime())) : desde];
+  }
+  return { tipo, desde, hasta, antes, fecha: f, primero: a, ultimo: fechaDe(new Date(hasta.getTime() - 1)), hoy, en_curso: Date.now() < hasta.getTime() };
+}
+
 estadisticas.get('/', envolver(async (req, res) => {
-  const dias = [1, 7, 30, 90, 365].includes(Number(req.query.dias)) ? Number(req.query.dias) : 30;
-  // Días completos de Argentina, incluido hoy.
-  const hoy = new Date(Date.now() - HORA_AR * 3600e3); hoy.setUTCHours(HORA_AR, 0, 0, 0);
-  const desde = new Date(hoy.getTime() - (dias - 1) * 86400e3); const hasta = new Date(hoy.getTime() + 86400e3);
-  const p = [desde, hasta];
-  const filas = async (sql, params = p) => (await pool.query(sql, params))[0].map((f) => Object.fromEntries(Object.entries(f).map(([k, x]) => [k, typeof x === 'string' && /^-?\d+(\.\d+)?$/.test(x) && k !== 'clave' ? Number(x) : x])));
-  const DE = 'FROM eventos e JOIN visitas v ON v.id = e.visita_id WHERE v.inicio >= ? AND v.inicio < ?';
+  const { desde, hasta, antes: previo, ...per } = await periodo(req.query);
+  const origen = texto(req.query.origen, 60).toLowerCase();
+  const f = filtro(desde, hasta, origen);
+  const p = f.p;
+  const filas = async (sql, params = p) => (await pool.query(sql, params))[0].map((x) => Object.fromEntries(Object.entries(x).map(([k, y]) => [k, typeof y === 'string' && /^-?\d+(\.\d+)?$/.test(y) && !['clave', 'nombre', 'email'].includes(k) ? Number(y) : y])));
+  const DE = `FROM eventos e JOIN visitas v ON v.id = e.visita_id WHERE ${f.sql}`;
   const local = `DATE_SUB(v.inicio, INTERVAL ${HORA_AR} HOUR)`;
-  const [ahora, antes, porDia, nuevos, embudo, lugares, seguidos, pantallas, salidas, origenes, aparatos, horas, guias, busquedas, vacias, recorrido, visitas] = await Promise.all([
-    totales(desde, hasta), totales(new Date(desde.getTime() - dias * 86400e3), desde),
-    filas(`SELECT DATE_FORMAT(${local}, '%Y-%m-%d') clave, COUNT(*) visitas, COUNT(DISTINCT visitante) visitantes FROM visitas v WHERE v.inicio >= ? AND v.inicio < ? GROUP BY clave ORDER BY clave`),
+  const [ahora, antes, porDia, nuevos, embudo, lugares, seguidos, pantallas, salidas, origenes, aparatos, horas, guias, busquedas, vacias, recorrido, visitas, todosOrigenes, enlaces, mails] = await Promise.all([
+    totales(desde, hasta, origen), previo ? totales(previo[0], previo[1], origen) : null,
+    filas(`SELECT DATE_FORMAT(${local}, '${per.tipo === 'dia' ? '%H' : '%Y-%m-%d'}') clave, COUNT(*) visitas FROM visitas v WHERE ${f.sql} GROUP BY clave ORDER BY clave`),
     uno(`SELECT COUNT(*) total, SUM(primera >= ?) nuevos, SUM(n > 1) vuelven FROM (SELECT x.visitante, MIN(x.inicio) primera, SUM(x.inicio >= ? AND x.inicio < ?) n FROM visitas x
-      WHERE x.visitante IN (SELECT visitante FROM visitas WHERE inicio >= ? AND inicio < ?) GROUP BY x.visitante) t`, [desde, desde, hasta, desde, hasta]),
+      WHERE x.visitante IN (SELECT v.visitante FROM visitas v WHERE ${f.sql}) GROUP BY x.visitante) t`, [desde, desde, hasta, ...p]),
     uno(`SELECT COUNT(DISTINCT v.visitante) entraron, COUNT(DISTINCT IF(e.pantalla = 'lugar' AND e.tipo = 'pantalla', v.visitante, NULL)) lugar,
-      COUNT(DISTINCT IF(e.pantalla = 'lugar' AND e.scroll >= 50, v.visitante, NULL)) leyeron, COUNT(DISTINCT IF(e.tipo IN ('guardar','fui','sumar','sin_senal'), v.visitante, NULL)) hicieron,
+      COUNT(DISTINCT IF(e.pantalla = 'lugar' AND e.scroll >= 50, v.visitante, NULL)) leyeron, COUNT(DISTINCT IF(e.tipo IN ('guardar','fui','sumar','sin_senal','comentar'), v.visitante, NULL)) hicieron,
       COUNT(DISTINCT IF(e.tipo = 'registro', v.visitante, NULL)) registro, COUNT(DISTINCT IF(e.pantalla = 'reservar', v.visitante, NULL)) reservar, COUNT(DISTINCT IF(e.tipo = 'reserva', v.visitante, NULL)) pidieron ${DE}`, p),
     filas(`SELECT e.detalle clave, SUM(e.tipo = 'pantalla') vistas, COUNT(DISTINCT v.visitante) visitantes, SUM(e.segundos) / NULLIF(SUM(e.tipo = 'pantalla'), 0) segundos,
-      AVG(IF(e.tipo = 'pantalla', e.scroll, NULL)) scroll ${DE} AND e.pantalla = 'lugar' AND ${VISTAS.replace('tipo', 'e.tipo')} GROUP BY e.detalle ORDER BY vistas DESC, segundos DESC LIMIT 154`),
+      AVG(IF(e.tipo = 'pantalla', e.scroll, NULL)) scroll ${DE} AND e.pantalla = 'lugar' AND e.tipo IN ('pantalla','sigue') GROUP BY e.detalle ORDER BY vistas DESC, segundos DESC LIMIT 154`),
     // Desde qué lugar pasan a cuál, dentro de la misma visita.
     filas(`SELECT CONCAT(a, '>', b) clave, COUNT(*) n FROM (SELECT e.detalle b, LAG(e.detalle) OVER (PARTITION BY e.visita_id ORDER BY e.id) a ${DE} AND e.tipo = 'pantalla' AND e.pantalla = 'lugar') t
       WHERE a IS NOT NULL AND a <> b GROUP BY a, b ORDER BY n DESC LIMIT 12`),
     filas(`SELECT e.pantalla clave, SUM(e.tipo = 'pantalla') vistas, SUM(e.segundos) / NULLIF(SUM(e.tipo = 'pantalla'), 0) segundos, AVG(IF(e.tipo = 'pantalla', e.scroll, NULL)) scroll ${DE} AND e.tipo IN ('pantalla','sigue') GROUP BY e.pantalla ORDER BY vistas DESC`),
     filas(`SELECT e.pantalla clave, COUNT(*) n FROM eventos e JOIN (SELECT MAX(e.id) id ${DE} AND e.tipo = 'pantalla' GROUP BY e.visita_id) u ON u.id = e.id GROUP BY e.pantalla ORDER BY n DESC`),
-    filas(`SELECT v.origen clave, COUNT(*) visitas, COUNT(DISTINCT v.visitante) visitantes, AVG(COALESCE(t.s, 0)) segundos, COALESCE(SUM(t.r), 0) registros, COALESCE(SUM(t.p), 0) reservas FROM visitas v
-      LEFT JOIN (SELECT visita_id, SUM(segundos) s, MAX(tipo = 'registro') r, MAX(tipo = 'reserva') p FROM eventos GROUP BY visita_id) t ON t.visita_id = v.id
-      WHERE v.inicio >= ? AND v.inicio < ? GROUP BY v.origen ORDER BY visitas DESC LIMIT 15`),
-    filas('SELECT v.dispositivo clave, COUNT(*) n, SUM(v.instalada) instaladas FROM visitas v WHERE v.inicio >= ? AND v.inicio < ? GROUP BY v.dispositivo ORDER BY n DESC'),
-    filas(`SELECT WEEKDAY(${local}) dia, HOUR(${local}) hora, COUNT(*) n FROM visitas v WHERE v.inicio >= ? AND v.inicio < ? GROUP BY dia, hora`),
+    filas(`SELECT v.origen clave, COUNT(*) visitas, COUNT(DISTINCT v.visitante) visitantes, AVG(COALESCE(t.s, 0)) segundos, COALESCE(SUM(t.m), 0) mails, COALESCE(SUM(t.r), 0) registros, COALESCE(SUM(t.p), 0) reservas FROM visitas v
+      LEFT JOIN (SELECT e.visita_id, SUM(e.segundos) s, MAX(e.tipo = 'guia_mail') m, MAX(e.tipo = 'registro') r, MAX(e.tipo = 'reserva') p ${DE} GROUP BY e.visita_id) t ON t.visita_id = v.id
+      WHERE ${f.sql} GROUP BY v.origen ORDER BY visitas DESC LIMIT 25`, [...p, ...p]),
+    filas(`SELECT v.dispositivo clave, COUNT(*) n, SUM(v.instalada) instaladas FROM visitas v WHERE ${f.sql} GROUP BY v.dispositivo ORDER BY n DESC`),
+    filas(`SELECT WEEKDAY(${local}) dia, HOUR(${local}) hora, COUNT(*) n FROM visitas v WHERE ${f.sql} GROUP BY dia, hora`),
     filas(`SELECT e.detalle clave, COUNT(DISTINCT IF(e.tipo = 'pantalla', v.visitante, NULL)) vieron, SUM(e.tipo = 'guia_mail') mails, SUM(e.tipo = 'guia_pdf') pdf ${DE} AND e.pantalla = 'guia' AND e.detalle <> '' GROUP BY e.detalle ORDER BY vieron DESC`),
     filas(`SELECT LOWER(e.detalle) clave, COUNT(*) n ${DE} AND e.tipo = 'buscar' GROUP BY LOWER(e.detalle) ORDER BY n DESC LIMIT 15`),
     filas(`SELECT LOWER(e.detalle) clave, COUNT(*) n ${DE} AND e.tipo = 'sin_resultado' GROUP BY LOWER(e.detalle) ORDER BY n DESC LIMIT 15`),
     filas(`SELECT e.detalle clave, COUNT(DISTINCT v.visitante) n ${DE} AND e.tipo = 'recorrido' GROUP BY e.detalle`),
     filas(`SELECT v.id, v.origen, v.dispositivo, v.instalada, v.inicio, u.id usuario, TRIM(CONCAT(u.nombre, ' ', u.apellido)) nombre, u.email, COALESCE(t.segundos, 0) segundos, COALESCE(t.vistas, 0) vistas, COALESCE(t.lugares, 0) lugares, COALESCE(t.acciones, 0) acciones,
-      (SELECT COUNT(*) FROM visitas z WHERE z.visitante = v.visitante AND z.inicio <= v.inicio) numero FROM visitas v LEFT JOIN usuarios u ON u.id = v.usuario_id
-      LEFT JOIN (SELECT visita_id, SUM(segundos) segundos, SUM(tipo = 'pantalla') vistas, SUM(tipo = 'pantalla' AND pantalla = 'lugar') lugares, SUM(tipo NOT IN ('pantalla','sigue','recorrido')) acciones FROM eventos GROUP BY visita_id) t ON t.visita_id = v.id
-      WHERE v.inicio >= ? AND v.inicio < ? ORDER BY v.inicio DESC LIMIT 60`),
+      (SELECT COUNT(*) FROM visitas z WHERE z.visitante = v.visitante AND z.inicio <= v.inicio) numero FROM (SELECT * FROM visitas v WHERE ${f.sql} ORDER BY v.inicio DESC LIMIT 60) v LEFT JOIN usuarios u ON u.id = v.usuario_id
+      LEFT JOIN LATERAL_T t ON t.visita_id = v.id ORDER BY v.inicio DESC`.replace('LATERAL_T', `(SELECT e.visita_id, SUM(e.segundos) segundos, SUM(e.tipo = 'pantalla') vistas, SUM(e.tipo = 'pantalla' AND e.pantalla = 'lugar') lugares, SUM(e.tipo NOT IN ('pantalla','sigue','recorrido')) acciones ${DE} GROUP BY e.visita_id)`), [...p, ...p]),
+    filas('SELECT v.origen clave, COUNT(*) n FROM visitas v GROUP BY v.origen ORDER BY n DESC LIMIT 60', []),
+    filas('SELECT codigo clave, nombre FROM enlaces', []),
+    filas(`SELECT g.id, u.email, g.guia, g.origen, g.mail_enviado, g.pedido_en, g.confirmado_en, TIMESTAMPDIFF(SECOND, g.pedido_en, g.confirmado_en) tardo FROM pedidos_guia g JOIN usuarios u ON u.id = g.usuario_id
+      WHERE g.pedido_en >= ? AND g.pedido_en < ?${origen ? ' AND g.origen = ?' : ''} ORDER BY g.pedido_en DESC LIMIT 2000`),
   ]);
   const [marcas] = await pool.query(`SELECT e.detalle clave, SUM(e.tipo = 'guardar') guardados, SUM(e.tipo = 'sumar') sumados, SUM(e.tipo = 'fui') fueron ${DE} AND e.tipo IN ('guardar','sumar','fui') GROUP BY e.detalle`, p);
   const m = Object.fromEntries(marcas.map((x) => [x.clave, x]));
-  // Días sin visitas también cuentan: van en cero.
-  const mapa = Object.fromEntries(porDia.map((x) => [x.clave, x]));
-  const serie = Array.from({ length: dias }, (_, i) => { const k = new Date(desde.getTime() + i * 86400e3 - HORA_AR * 3600e3).toISOString().slice(0, 10); return { dia: k, visitas: mapa[k]?.visitas || 0, visitantes: mapa[k]?.visitantes || 0 }; });
+  // Horas o días sin visitas también cuentan: van en cero. No se muestran los que todavía no llegaron.
+  const mapa = Object.fromEntries(porDia.map((x) => [x.clave, x.visitas]));
+  const fin = Math.min(hasta.getTime(), Date.now());
+  const serie = per.tipo === 'dia'
+    ? Array.from({ length: Math.ceil((fin - desde.getTime()) / 3600e3) }, (_, i) => ({ dia: String(i).padStart(2, '0'), visitas: mapa[String(i).padStart(2, '0')] || 0 }))
+    : Array.from({ length: Math.ceil((fin - desde.getTime()) / DIA) }, (_, i) => { const k = fechaDe(new Date(desde.getTime() + i * DIA)); return { dia: k, visitas: mapa[k] || 0 }; });
+  // Confirmación de mails: mitad de la gente tarda menos que "mitad".
+  const conf = mails.filter((x) => x.confirmado_en).map((x) => x.tardo).sort((a, b) => a - b);
+  const confirmacion = { pedidos: mails.length, enviados: mails.filter((x) => x.mail_enviado).length, confirmados: conf.length, mitad: conf.length ? conf[Math.floor((conf.length - 1) / 2)] : null };
   const numeros = (o) => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, num(x)]));
   res.json({
-    dias, ahora, antes, serie, gente: numeros(nuevos), embudo: numeros(embudo), seguidos, pantallas, salidas, origenes, aparatos, horas, guias, busquedas, vacias, recorrido, visitas,
+    periodo: per, origen, nombres: Object.fromEntries(enlaces.map((x) => [`g:${x.clave}`, x.nombre])), todos_origenes: todosOrigenes, confirmacion, mails: mails.slice(0, 100), ahora, antes, serie, gente: numeros(nuevos), embudo: numeros(embudo), seguidos, pantallas, salidas, origenes, aparatos, horas, guias, busquedas, vacias, recorrido, visitas,
     lugares: lugares.map((x) => ({ ...x, guardados: num(m[x.clave]?.guardados), sumados: num(m[x.clave]?.sumados), fueron: num(m[x.clave]?.fueron) })),
   });
 }));
