@@ -147,7 +147,7 @@ estadisticas.get('/', envolver(async (req, res) => {
       LEFT JOIN LATERAL_T t ON t.visita_id = v.id ORDER BY v.inicio DESC`.replace('LATERAL_T', `(SELECT e.visita_id, SUM(e.segundos) segundos, SUM(e.tipo = 'pantalla') vistas, SUM(e.tipo = 'pantalla' AND e.pantalla = 'lugar') lugares, SUM(e.tipo NOT IN ('pantalla','sigue','recorrido')) acciones ${DE} GROUP BY e.visita_id)`), [...p, ...p]),
     filas('SELECT v.origen clave, COUNT(*) n FROM visitas v GROUP BY v.origen ORDER BY n DESC LIMIT 60', []),
     filas('SELECT codigo clave, nombre FROM enlaces', []),
-    filas(`SELECT g.id, u.email, g.guia, g.origen, g.mail_enviado, g.pedido_en, g.confirmado_en, TIMESTAMPDIFF(SECOND, g.pedido_en, g.confirmado_en) tardo FROM pedidos_guia g JOIN usuarios u ON u.id = g.usuario_id
+    filas(`SELECT g.id, u.id usuario, u.email, TRIM(CONCAT(u.nombre, ' ', u.apellido)) nombre, g.bajadas_web + g.bajadas_mail bajadas, g.baja_hash IS NOT NULL propio, g.guia, g.origen, g.mail_enviado, g.pedido_en, g.confirmado_en, TIMESTAMPDIFF(SECOND, g.pedido_en, g.confirmado_en) tardo FROM pedidos_guia g JOIN usuarios u ON u.id = g.usuario_id
       WHERE g.pedido_en >= ? AND g.pedido_en < ?${origen ? ' AND g.origen = ?' : ''}${mias ? '' : ` AND u.rol = 'viajero' AND (g.visitante IS NULL OR g.visitante NOT IN ${INTERNOS}) AND u.id NOT IN ${PROPIOS}`} ORDER BY g.pedido_en DESC LIMIT 2000`),
   ]);
   const [marcas] = await pool.query(`SELECT e.detalle clave, SUM(e.tipo = 'guardar') guardados, SUM(e.tipo = 'sumar') sumados, SUM(e.tipo = 'fui') fueron ${DE} AND e.tipo IN ('guardar','sumar','fui') GROUP BY e.detalle`, p);
@@ -161,9 +161,16 @@ estadisticas.get('/', envolver(async (req, res) => {
   // Confirmación de mails: mitad de la gente tarda menos que "mitad".
   const conf = mails.filter((x) => x.confirmado_en).map((x) => x.tardo).sort((a, b) => a - b);
   const confirmacion = { pedidos: mails.length, enviados: mails.filter((x) => x.mail_enviado).length, confirmados: conf.length, mitad: conf.length ? conf[Math.floor((conf.length - 1) / 2)] : null };
+  // Quiénes pidieron guías, una fila por persona con todas las suyas. "bajadas" se cuenta desde que cada pedido tiene su link propio.
+  const personas = new Map();
+  for (const x of mails) {
+    if (!personas.has(x.usuario)) personas.set(x.usuario, { nombre: x.nombre || '', email: x.email, ultima: x.pedido_en, confirmo: false, guias: {} });
+    const q = personas.get(x.usuario); q.confirmo ||= !!x.confirmado_en;
+    const g = (q.guias[x.guia] ||= { bajadas: 0, sin_dato: false }); g.bajadas += num(x.bajadas); g.sin_dato ||= !num(x.propio);
+  }
   const numeros = (o) => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, num(x)]));
   res.json({
-    periodo: per, origen, mias, nombres: Object.fromEntries(enlaces.map((x) => [`g:${x.clave}`, x.nombre])), todos_origenes: todosOrigenes, confirmacion, mails: mails.slice(0, 100), ahora, antes, serie, gente: numeros(nuevos), embudo: numeros(embudo), seguidos, pantallas, salidas, origenes, aparatos, horas, guias, busquedas, vacias, recorrido, visitas,
+    periodo: per, origen, mias, nombres: Object.fromEntries(enlaces.map((x) => [`g:${x.clave}`, x.nombre])), todos_origenes: todosOrigenes, confirmacion, mails: mails.slice(0, 100), personas: [...personas.values()].slice(0, 1000), ahora, antes, serie, gente: numeros(nuevos), embudo: numeros(embudo), seguidos, pantallas, salidas, origenes, aparatos, horas, guias, busquedas, vacias, recorrido, visitas,
     lugares: lugares.map((x) => ({ ...x, guardados: num(m[x.clave]?.guardados), sumados: num(m[x.clave]?.sumados), fueron: num(m[x.clave]?.fueron) })),
   });
 }));

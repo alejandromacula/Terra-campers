@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { pool, uno } from '../db.js';
 import { crearLink, usarLink, iniciarSesion, cerrarSesion, limitar, requiereSesion } from '../auth.js';
 import { config } from '../config.js';
+import { problemaDelMail } from '../correo.js';
 import { cifrarClave, claveCorrecta, claveValida, CLAVE_MINIMA } from '../clave.js';
 import { hayMail, mandar, mailConfirmar, mailIngresar } from '../mail.js';
 
@@ -18,7 +19,8 @@ r.post('/registro', limitar(10, 15), async (req, res, next) => {
     const email = limpiar(req.body.email, 190).toLowerCase();
     const nombre = limpiar(req.body.nombre, 80);
     const apellido = limpiar(req.body.apellido, 80);
-    if (!EMAIL.test(email)) return res.status(400).json({ error: 'Revisá el mail: no parece válido.' });
+    const problema = problemaDelMail(email);
+    if (problema) return res.status(400).json({ error: problema });
     if (!nombre) return res.status(400).json({ error: 'Escribí tu nombre.' });
     if (!claveValida(req.body.clave)) return res.status(400).json({ error: `La contraseña tiene que tener al menos ${CLAVE_MINIMA} caracteres.` });
 

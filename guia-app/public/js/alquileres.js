@@ -1,4 +1,5 @@
 // Alquileres: reservar, completar los datos y panel de administración.
+import { GUIAS } from './guias-datos.js';
 import { api } from './api.js';
 import { ico } from './iconos.js';
 import { medir } from './medir.js';
@@ -165,8 +166,8 @@ export async function vistaMisDatos(token) {
 }
 
 // ---------- panel ----------
-const SOLAPAS = [['', 'Inicio'], ['reservas', 'Reservas'], ['fechas', 'Disponibilidad'], ['seguro', 'Seguro'], ['datos', 'Datos y precios'], ['estadisticas', 'Estadísticas'], ['comentarios', 'Comentarios'], ['usuarios', 'Usuarios'], ['mail', 'Mail']];
-export const solapas = (actual) => `<nav class="fila-scroll solapas" aria-label="Administración">${SOLAPAS.filter(([id]) => estado.usuario.rol === 'admin' || !['datos', 'usuarios', 'estadisticas', 'comentarios', 'seguro', 'mail'].includes(id))
+const SOLAPAS = [['', 'Inicio'], ['reservas', 'Reservas'], ['fechas', 'Disponibilidad'], ['seguro', 'Seguro'], ['datos', 'Datos y precios'], ['guias', 'Guías'], ['estadisticas', 'Estadísticas'], ['comentarios', 'Comentarios'], ['usuarios', 'Usuarios'], ['mail', 'Mail']];
+export const solapas = (actual) => `<nav class="fila-scroll solapas" aria-label="Administración">${SOLAPAS.filter(([id]) => estado.usuario.rol === 'admin' || !['datos', 'usuarios', 'guias', 'estadisticas', 'comentarios', 'seguro', 'mail'].includes(id))
   .map(([id, n]) => `<a class="chip" href="#/admin${id ? `/${id}` : ''}" ${actual === id ? 'aria-pressed="true" aria-current="page"' : ''}>${n}</a>`).join('')}</nav>`;
 const marco = (id, titulo, html, accion = '') => { $app.innerHTML = `<div class="pantalla"><div class="cabecera"><div class="titulo"><h1>${titulo}</h1></div>${accion}</div>${solapas(id)}${html}</div>`; };
 const filaReserva = (x) => `<a class="fila" href="#/admin/reservas/${x.id}"><span><b>${esc(x.inquilino?.nombre || 'Sin nombre')}</b><span class="chico">${fechaAr(x.retiro_fecha)} al ${fechaAr(x.devolucion_fecha)} · ${x.numero} · ${plata(x.total, x.datos.moneda)}</span></span>${chapa(x.estado)}</a>`;
@@ -183,6 +184,7 @@ export async function vistaPanel(partes) {
     else if (seccion === 'seguro') await panelSeguro();
     else if (seccion === 'datos') await panelDatos();
     else if (seccion === 'mail') await panelMail();
+    else if (seccion === 'guias' && estado.usuario.rol === 'admin') await panelGuias();
     else if (seccion === 'comentarios' && estado.usuario.rol === 'admin') await panelComentarios();
     else return false;
   } catch (e) { fallo(e); }
@@ -286,6 +288,19 @@ async function panelReserva(id) {
 }
 
 // Comentarios de las fichas: se publican recién al aprobarlos.
+async function panelGuias() {
+  const { guias } = await api('/guias');
+  marco('guias', 'Guías', `<p class="bajada">Las que están apagadas no se pueden ver ni descargar. Prendé cada una cuando la anuncies.</p>
+    <div>${guias.map((x) => `<div class="renglon guia-panel"><span><b>${esc(GUIAS[x.id].nombre)}</b><span class="chico"><a href="/api/guias/${x.id}.pdf" target="_blank" rel="noopener">Ver el PDF</a> · <a href="#/guia/${x.id}">Ver la página</a></span></span>
+      <label class="interruptor"><span class="chico">${x.publicada ? 'Publicada' : 'Sin publicar'}</span><input type="checkbox" role="switch" data-guia="${x.id}" aria-label="Publicar ${esc(GUIAS[x.id].nombre)}" ${x.publicada ? 'checked' : ''}></label></div>`).join('')}</div>
+    <p class="chico">El link para Instagram se crea en <a href="#/admin/estadisticas">Estadísticas</a>, abajo de todo.</p>`);
+  $app.querySelectorAll('[data-guia]').forEach((s) => s.addEventListener('change', async () => {
+    s.disabled = true;
+    try { await api(`/guias/${s.dataset.guia}`, { metodo: 'PUT', cuerpo: { publicada: s.checked } }); avisar(s.checked ? 'Publicada' : 'Ya no se puede descargar'); } catch (er) { avisar(er.message); }
+    await panelGuias();
+  }));
+}
+
 async function panelComentarios() {
   const [{ comentarios, fotos_visibles: visibles }] = await Promise.all([api('/comentarios'), cargarGuia().catch(() => {})]);
   const E = { pendiente: ['Para aprobar', 'aviso'], publicado: ['Publicado', 'ok'], oculto: ['Oculto', ''] };

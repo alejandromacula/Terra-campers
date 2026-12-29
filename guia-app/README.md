@@ -84,6 +84,10 @@ La base vive en el volumen `mysql` y no se borra al actualizar.
 docker compose exec db sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" guia' > backup-$(date +%F).sql
 ```
 
+### Descarga de las guías
+
+Solo se aceptan mails de los proveedores de `server/src/correo.js`. No hay una dirección fija: cada persona deja el mail y recibe un link propio (24 horas y 5 usos en la web; 30 días y 10 usos por mail). Arrancan todas **sin publicar**: se prenden en Admin > Guías. `/api/guias/<id>.pdf` es solo para el administrador.
+
 ### Fotos de la gente
 
 Se suben con los comentarios (hasta 5, achicadas en el teléfono y sin datos de ubicación) y se guardan en `guia-app/subidas/`. **Esa carpeta no va a GitHub: incluila en la copia de seguridad junto con la base.** Se ven solo en el panel hasta prender "Mostrar las fotos de la gente en la web" en Admin > Comentarios.

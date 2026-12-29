@@ -3,8 +3,9 @@ import express, { Router } from 'express';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { pool, uno, json } from '../db.js';
+import { pool, uno } from '../db.js';
 import { config } from '../config.js';
+import { guardarAjustes, leerAjustes } from '../ajustes.js';
 import { limitar, requiereRol, requiereSesion } from '../auth.js';
 
 const r = Router();
@@ -15,7 +16,7 @@ const FOTOS_DIA = 30; // por persona
 const FOTO_PESO = '3mb';
 const rutaFoto = (archivo) => path.join(config.carpetaFotos, `${archivo}.jpg`);
 // Interruptor del panel: mientras esté apagado las fotos se reciben pero solo las ve el administrador.
-const fotosVisibles = async () => { const f = await uno('SELECT datos FROM configuracion WHERE id = 3'); return !!(f && json(f.datos).fotos_visibles); };
+const fotosVisibles = async () => (await leerAjustes()).fotos_visibles;
 const envolver = (f) => (req, res, next) => Promise.resolve(f(req, res)).catch(next);
 
 // Borra del disco las fotos cuyo comentario o cuenta ya no existe (con una hora de margen por las que se están subiendo).
@@ -61,8 +62,7 @@ r.post('/:id/fotos', requiereSesion, limitar(60, 60), express.raw({ type: 'image
 
 // ---------- panel ----------
 r.put('/ajustes', requiereRol('admin'), envolver(async (req, res) => {
-  const d = JSON.stringify({ fotos_visibles: !!req.body.fotos_visibles });
-  await pool.query('INSERT INTO configuracion (id, datos) VALUES (3, ?) ON DUPLICATE KEY UPDATE datos = VALUES(datos)', [d]);
+  await guardarAjustes({ fotos_visibles: !!req.body.fotos_visibles });
   res.json({ ok: true });
 }));
 r.put('/foto/:id', requiereRol('admin'), envolver(async (req, res) => {

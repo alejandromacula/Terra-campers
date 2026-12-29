@@ -461,7 +461,7 @@ async function enrutar() {
   }
   try { await cargarGuia(); } catch { return vistaSinConexion(); }
   switch (seccion) {
-    case 'guia': return vistaGuia(arg, { $app, esc, foto, ico });
+    case 'guia': return vistaGuia(arg, { $app, esc, foto, ico, params });
     case 'explorar': vistaExplorar(params); return quizasRecorrido(ir);
     case 'lugar': return estado.porCodigo[arg] ? (scrollTo(0, 0), lugar.vistaLugar(arg)) : vistaNoEncontrada();
     case 'viaje': quizasRecorrido(ir); return viaje.vistaViaje();

@@ -484,3 +484,5 @@ dialog.hoja[open]{animation:sube .28s cubic-bezier(.2,.8,.2,1)}@keyframes sube{f
 .btn[data-corazon] svg{width:19px;height:19px}.acciones-ficha [data-corazon]{grid-column:1/-1}
 @media (min-width:900px){.acciones-ficha{grid-template-columns:1fr 1fr}.acciones-ficha .btn-grande,.acciones-ficha [data-corazon]{grid-column:auto}}
 .sin-mias{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;font-weight:500}
+.guia-panel .interruptor{display:flex;align-items:center;gap:10px;cursor:pointer;flex:none}.guia-panel>span{flex:1;min-width:0}
+.persona{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:6px 20px;padding:14px 0;border-bottom:1px solid var(--borde)}.persona b{font-weight:600;overflow-wrap:anywhere}.persona div .chico{display:block;overflow-wrap:anywhere}.persona ul{list-style:none;margin:0;padding:0;display:grid;gap:4px;align-content:start}@media (max-width:640px){.persona{grid-template-columns:minmax(0,1fr)}}

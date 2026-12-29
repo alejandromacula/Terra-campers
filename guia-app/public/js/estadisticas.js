@@ -120,6 +120,23 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
   };
 
   // Quién dejó el mail por una guía y si abrió el que le mandamos.
+  // Quiénes pidieron cada guía. Se puede mirar una sola o a quienes se llevaron más de una.
+  let deGuia = '';
+  const cuales = () => d.personas.filter((x) => (deGuia === '+' ? Object.keys(x.guias).length > 1 : !deGuia || x.guias[deGuia]));
+  const filasPersonas = (todas) => {
+    const l = cuales(); const ver = todas ? l : l.slice(0, 20);
+    const estadoGuia = (g) => (g.bajadas ? `la descargó${g.bajadas > 1 ? ` ${g.bajadas} veces` : ''}` : g.sin_dato ? 'la pidió' : 'no la descargó');
+    return `<p class="chico">${n0(l.length)} ${l.length === 1 ? 'persona' : 'personas'}</p>${ver.map((x) => { const gs = Object.entries(x.guias); return `<div class="persona"><div><b>${esc(x.nombre || x.email)}</b><span class="chico">${x.nombre ? `${esc(x.email)}, ` : ''}${new Date(x.ultima).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}${x.confirmo ? ', confirmó el mail' : ''}</span></div>
+      <ul>${gs.map(([id, g]) => `<li>${esc(guia(id))} <span class="chico">${estadoGuia(g)}</span></li>`).join('')}</ul></div>`; }).join('')}${l.length > ver.length ? '<button class="btn btn-chico" data-mas-personas>Ver todas</button>' : ''}`;
+  };
+  const descargas = () => {
+    if (!d.personas.length) return caja('Quiénes descargaron las guías', '', vacio, 'ancha');
+    const ids = [...new Set(d.personas.flatMap((x) => Object.keys(x.guias)))];
+    if (deGuia && deGuia !== '+' && !ids.includes(deGuia)) deGuia = '';
+    const cuantas = (id) => d.personas.filter((x) => x.guias[id]).length;
+    return caja('Quiénes descargaron las guías', 'El nombre aparece si se registraron. Si no, solo dejaron el mail', `<label class="campo"><span>Ver</span><select id="de-guia"><option value="">Todas las guías</option><option value="+" ${deGuia === '+' ? 'selected' : ''}>Se llevaron más de una (${d.personas.filter((x) => Object.keys(x.guias).length > 1).length})</option>${ids.map((id) => `<option value="${esc(id)}" ${deGuia === id ? 'selected' : ''}>${esc(guia(id))} (${cuantas(id)})</option>`).join('')}</select></label>
+      <div id="personas">${filasPersonas(false)}</div>`, 'ancha');
+  };
   const mails = () => {
     const c = d.confirmacion;
     if (!c.pedidos) return caja('Mails de las guías', '', vacio, 'ancha');
@@ -129,7 +146,7 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
       <details><summary>Ver los últimos ${d.mails.length}</summary>${tabla(['Mail', 'Guía', 'Cuándo', 'Origen', 'Estado'], d.mails.map((x) => [esc(x.email), esc(guia(x.guia)), new Date(x.pedido_en).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires' }), esc(deDonde(x.origen)), estadoDe(x)]))}</details>`, 'ancha');
   };
 
-  const PASOS = 7;
+  const PASOS = 8;
   const recorrido = () => {
     const m = Object.fromEntries(d.recorrido.map((x) => [x.clave, x.n])); const base = m['paso 1'] || 0;
     return caja('Recorrido guiado', 'Cuántas personas vieron cada paso', base ? barras([...Array.from({ length: PASOS }, (_, i) => ({ t: `Paso ${i + 1}`, v: m[`paso ${i + 1}`] || 0 })), { t: 'Lo terminaron', v: m.termino || 0 }], base) : vacio);
@@ -140,6 +157,7 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
     $e.innerHTML = `${tarjetas()}${ideas()}${columnas()}
       <div class="est-dos">${embudo()}
       ${caja('De dónde vienen', 'Creá un link para cada publicación, al final de esta página', tabla(['Origen', 'Visitas', 'Tiempo', 'Mails', 'Registros', 'Reservas'], d.origenes.map((x) => [esc(deDonde(x.clave)), n0(x.visitas), tiempo(x.segundos), n0(x.mails), n0(x.registros), n0(x.reservas)])))}</div>
+      ${descargas()}
       ${mails()}
       ${caja('Lugares', 'Tocá el título de una columna para ordenar', `<div id="t-lugares">${lugares(false)}</div>`, 'ancha')}
       <div class="est-dos">
@@ -192,6 +210,7 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
   $app.querySelector('#fecha').addEventListener('change', (ev) => { if (ev.target.value) { fecha = ev.target.value; cargar(); } });
   $app.querySelector('#origen').addEventListener('change', (ev) => { origen = ev.target.value; cargar(); });
 
+  $e.addEventListener('change', (ev) => { if (ev.target.id === 'de-guia') { deGuia = ev.target.value; $e.querySelector('#personas').innerHTML = filasPersonas(false); } });
   $app.querySelector('#sin-mias').addEventListener('change', (ev) => { mias = !ev.target.checked; cargar(); });
 
   // ---- links para publicaciones
@@ -218,6 +237,7 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
   $e.addEventListener('click', async (ev) => {
     const o = ev.target.closest('[data-orden]'); const v = ev.target.closest('[data-visita]');
     if (o) { orden = o.dataset.orden; $e.querySelector('#t-lugares').innerHTML = lugares(false); $e.querySelector(`[data-orden="${orden}"]`).focus(); }
+    if (ev.target.closest('[data-mas-personas]')) $e.querySelector('#personas').innerHTML = filasPersonas(true);
     if (ev.target.closest('[data-todos]')) $e.querySelector('#t-lugares').innerHTML = lugares(true);
     const mas = ev.target.closest('[data-mas-visitas]');
     if (mas) { $e.querySelectorAll('#ultimas .renglon[hidden]').forEach((x) => { x.hidden = false; }); mas.remove(); }

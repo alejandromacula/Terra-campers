@@ -189,7 +189,7 @@ export async function crearMapa($caja, o = {}) {
       if (!puntos.length) mapa.fitBounds(ARGENTINA);
       else mapa.fitBounds(L.latLngBounds(puntos), { padding: [margen, margen], maxZoom: zoom });
     },
-    quitar() { mapa.remove(); },
+    quitar() { mapa.stop(); mapa.remove(); },
   };
 }
 

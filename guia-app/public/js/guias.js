@@ -8,20 +8,22 @@ import { medir, origenActual, visitante } from './medir.js';
 
 export { GUIAS };
 
-export async function vistaGuia(id, { $app, esc, foto, ico }) {
+export async function vistaGuia(id, { $app, esc, foto, ico, params }) {
   const g = Object.hasOwn(GUIAS, id || '') ? GUIAS[id] : null;
   if (!g) { location.replace(`#/guia/pueblos`); return; }
-  let pdf = false;
-  try { ({ pdf } = await api(`/guias/${id}`)); } catch { /* sin señal */ }
+  let pdf = false; let publicada = false;
+  try { ({ pdf, publicada } = await api(`/guias/${id}`)); } catch { /* sin señal */ }
   $app.innerHTML = `<div class="pantalla angosta">
     <img class="guia-foto" src="/img/${g.foto}.webp" alt="">
     <div class="titulo"><h1>Guía de viaje: ${esc(g.nombre)}</h1><p class="bajada">${esc(g.texto)}</p></div>
+    ${pdf && !publicada ? '<p class="chico"><b>Sin publicar.</b> Esta página la ves así solo vos, como administrador. Se publica en Admin > Guías.</p>' : ''}
+    ${params?.get('link') === 'vencido' ? '<p class="chico"><b>Ese link ya venció.</b> Dejá tu mail de nuevo y te damos otro.</p>' : ''}
     ${pdf ? `<form class="caja-mail" id="pedir" novalidate>
       <label class="campo"><span>Tu mail</span><input name="email" type="email" inputmode="email" autocomplete="email" required maxlength="190"></label>
       <p class="error" id="error" hidden></p>
       <button class="btn btn-cta ancho" type="submit">Descargar la guía</button>
       <p class="chico">PDF gratis, ${g.codigos.length} lugares.</p></form>`
-    : `<a class="btn btn-cta ancho" href="#/explorar?zona=${g.zona}">Ver los lugares</a>`}
+    : `<div class="caja-mail"><b>Esta guía todavía no salió</b><p class="chico">La vamos a anunciar en Instagram. Mientras tanto, podés ver los lugares acá.</p><a class="btn btn-cta ancho" href="#/explorar?zona=${g.zona}">Ver los lugares</a></div>`}
     <section class="seccion"><h2>Los lugares de esta guía</h2><div class="mapa mapa-chico" data-mapa id="mapa-guia"></div>
       <div>${g.muestra.map((c) => estado.porCodigo[c]).map((L) => `<a class="renglon" href="#/lugar/${L.codigo}"><span><b>${esc(L.titulo)}</b><span class="chico">${esc(L.ubicacion.replaceAll(' · ', ', '))}</span></span>${ico.flecha}</a>`).join('')}</div>
       <p class="chico">y ${g.codigos.length - g.muestra.length} más</p></section>
@@ -44,17 +46,18 @@ export async function vistaGuia(id, { $app, esc, foto, ico }) {
     const email = new FormData(form).get('email').trim();
     $err.hidden = true; btn.disabled = true;
     try {
-      const { mail } = await api(`/guias/${id}`, { metodo: 'POST', cuerpo: { email, origen: origenActual(), visitante } });
+      const { mail, link } = await api(`/guias/${id}`, { metodo: 'POST', cuerpo: { email, origen: origenActual(), visitante } });
       medir('guia_mail', id);
-      vistaLista(id, g, mail ? email : '', { $app, esc, foto, ico });
+      vistaLista(id, g, link, mail ? email : '', { $app, esc, foto, ico });
     } catch (er) { $err.textContent = er.message; $err.hidden = false; btn.disabled = false; }
   });
 }
 
-function vistaLista(id, g, email, { $app, esc, foto, ico }) {
+function vistaLista(id, g, link, email, { $app, esc, foto, ico }) {
   $app.innerHTML = `<div class="pantalla angosta">
     <div class="guia-lista">${foto(g.foto, '')}<div class="titulo"><h1>Tu guía está lista</h1><span class="chico">${esc(g.nombre)}</span></div></div>
-    <a class="btn btn-cta ancho" href="/api/guias/${id}.pdf" target="_blank" rel="noopener">${ico.bajar} Descargar PDF</a>
+    <a class="btn btn-cta ancho" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${ico.bajar} Descargar PDF</a>
+    <p class="chico">El link es tuyo y vence en 24 horas. Guardá el archivo en el teléfono.</p>
     ${email ? `<p class="chico">También te lo mandamos a ${esc(email)}. Abrí el mail y tocá el link: así sabemos que te llegó.</p>` : ''}
     ${renglonInstalar()}
     <hr class="raya">

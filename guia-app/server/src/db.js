@@ -194,6 +194,10 @@ const ESQUEMA = [
 // Columnas que se agregaron después a tablas que ya existían.
 const COLUMNAS_NUEVAS = [
   ['pedidos_guia', 'visitante', 'CHAR(36) NULL'],
+  // Link propio de descarga en la web (el del mail es token_hash) y cuántas veces se usó cada uno.
+  ['pedidos_guia', 'baja_hash', 'CHAR(64) NULL UNIQUE'],
+  ['pedidos_guia', 'bajadas_web', 'SMALLINT UNSIGNED NOT NULL DEFAULT 0'],
+  ['pedidos_guia', 'bajadas_mail', 'SMALLINT UNSIGNED NOT NULL DEFAULT 0'],
   ['usuarios', 'clave_hash', 'VARCHAR(200) NULL'],
   // Último uso de la app con la sesión abierta (ultimo_login solo cambia al iniciar sesión).
   ['usuarios', 'ultima_actividad', 'DATETIME NULL'],
