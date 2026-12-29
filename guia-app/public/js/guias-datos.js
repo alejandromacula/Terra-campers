@@ -4,12 +4,28 @@ const rango = (p, a, b) => Array.from({ length: b - a + 1 }, (_, i) => `${p}${St
 const DORMIR = ['camper', 'Si vas en casa rodante', 'Dónde se puede dormir y dónde cargar nafta'];
 const G = (nombre, texto, foto, zona, codigos, trae, muestra, mas = {}) => ({ nombre, texto, foto: `${foto}-principal`, zona, codigos, trae: [...trae, DORMIR], muestra, creditos: '', escapadas: null, ...mas });
 
-// "de" es el nombre dentro de una frase: "tiene 7 lugares de la Ruta de los 7 Lagos".
+// "de" es el nombre dentro de una frase: "tiene 15 lugares de la Ruta 3".
+// Foto de la tapa del PDF. Va recortada en vertical, con el título arriba.
+export const TAPAS = {
+  'siete-lagos': 'AND-12',
+  esquel: 'AND-17',
+  glaciares: 'AUS-10',
+  norte: 'NOR-11',
+  pueblos: 'BSA-P02',
+  playas: 'BSA-05',
+  'sierra-de-la-ventana': 'BSA-12',
+  'ruta-3': 'AUS-26',
+  iguazu: 'LIT-06',
+  mendoza: 'CUY-15',
+  'valle-de-la-luna': 'CUY-04',
+  cordoba: 'COR-15',
+};
+
 export const GUIAS = {
-  'siete-lagos': G('Ruta de los 7 Lagos', 'De Junín de los Andes a Bariloche, con el Lanín, San Martín, Traful y Los Arrayanes.', 'AND-09', 'patagonia', rango('AND-', 6, 12),
-    [['agua', 'Los lagos', 'Dónde parar en cada uno'], ['bota', 'Para caminar', 'Bosques, miradores y cascadas']], ['AND-07', 'AND-08', 'AND-09', 'AND-11'], { de: 'la Ruta de los 7 Lagos' }),
-  bariloche: G('Bariloche, El Bolsón y Los Alerces', 'Del Circuito Chico a Trevelin, por el Tronador, Lago Puelo y Esquel.', 'AND-12', 'patagonia', rango('AND-', 12, 19),
-    [['arbol', 'Bosques', 'Alerces de hasta 2.600 años'], ['bota', 'Para caminar', 'Cerros, lagos y cascadas']], ['AND-12', 'AND-13', 'AND-14', 'AND-17']),
+  'siete-lagos': G('Bariloche y los 7 Lagos', 'San Martín de los Andes, Villa Traful, Villa La Angostura, Bariloche y El Bolsón.', 'AND-12', 'patagonia', rango('AND-', 6, 15),
+    [['agua', 'Los lagos', 'Dónde parar en cada uno'], ['bota', 'Para caminar', 'Bosques, miradores y cascadas']], ['AND-12', 'AND-09', 'AND-08', 'AND-11']),
+  esquel: G('Esquel, Trevelin y Los Alerces', 'La cordillera de Chubut, de El Bolsón a Trevelin.', 'AND-17', 'patagonia', rango('AND-', 14, 19),
+    [['arbol', 'Bosques', 'Alerces de hasta 2.600 años'], ['historia', 'Historia', 'La Trochita, los galeses y Butch Cassidy']], ['AND-17', 'AND-18', 'AND-19', 'AND-16']),
   glaciares: G('Glaciar Perito Moreno y Fitz Roy', 'El Calafate, El Chaltén y la Ruta 40 desde la Cueva de las Manos.', 'AUS-10', 'patagonia', ['AUS-01', 'AUS-02', 'AUS-03', 'AUS-04', 'AUS-05', 'AUS-08', 'AUS-06', 'AUS-07', 'AUS-09', 'AUS-10', 'AUS-11'],
     [['bota', 'Para caminar', 'Laguna de los Tres, Laguna Torre y más'], ['pin', 'El camino', 'Ripio, distancias y dónde cargar nafta']], ['AUS-10', 'AUS-06', 'AUS-07', 'AUS-03'], { de: 'El Calafate, El Chaltén y la Ruta 40' }),
   norte: G('Norte Argentino', 'Salta, Jujuy y los Valles Calchaquíes, de Tafí del Valle a Iruya.', 'NOR-11', 'norte', rango('NOR-', 2, 14),

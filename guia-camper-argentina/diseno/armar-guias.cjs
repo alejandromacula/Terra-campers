@@ -100,7 +100,7 @@ function recorrido(D, g) {
 
 (async () => {
   const D = await import('../../guia-app/scripts/distancias.mjs');
-  const { GUIAS } = await import('../../guia-app/public/js/guias-datos.js');
+  const { GUIAS, TAPAS } = await import('../../guia-app/public/js/guias-datos.js');
   const pedidas = process.argv.slice(2);
   const salida = path.resolve(__dirname, '../../guia-app/guias');
   fs.mkdirSync(salida, { recursive: true });
@@ -112,13 +112,15 @@ function recorrido(D, g) {
     await p.route('**/img/*', async (ruta) => {
       const f = path.join(__dirname, 'img', decodeURIComponent(path.basename(new URL(ruta.request().url()).pathname)));
       if (!fs.existsSync(f)) return ruta.abort();
+      // La tapa ocupa toda la hoja: va recortada en vertical y sin achicar.
+      if (ruta.request().url().includes('?tapa')) return ruta.fulfill({ body: await sharp(f).resize({ width: 683, height: 1024, fit: 'cover', position: f.includes('LIT-06') ? 'left' : 'centre' }).jpeg({ quality: 82, mozjpeg: true }).toBuffer(), contentType: 'image/jpeg' });
       if (!chicas.has(f)) chicas.set(f, sharp(f).rotate().resize({ width: f.includes('portada') ? 900 : 560, height: 900, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 62, mozjpeg: true }).toBuffer());
       return ruta.fulfill({ body: await chicas.get(f), contentType: 'image/jpeg' });
     });
     // Se dejan solo la portada, los lugares de esta guía y los créditos que les corresponden.
     await p.route('**/guia-terra-campers.html', (ruta) => ruta.fulfill({ contentType: 'text/html', body: fs.readFileSync(path.join(__dirname, 'guia-terra-campers.html'), 'utf8').replace(/<img /g, '<img loading="lazy" ').replace('family=Inter:ital,wght@0,400;', 'family=Inter:ital,wght@0,300;0,400;') }));
     await p.goto('file://' + path.join(__dirname, 'guia-terra-campers.html'), { waitUntil: 'domcontentloaded' });
-    const n = await p.evaluate(({ titulo: t, codigos: cs, hola, fotos }) => {
+    const n = await p.evaluate(({ titulo: t, tapa, codigos: cs, hola, fotos }) => {
       const si = new Set(cs); let q = 0;
       for (const pg of document.querySelectorAll('.page')) {
         const c = pg.querySelector('.head .kick b')?.textContent.trim().replace(' ', '-');
@@ -129,7 +131,13 @@ function recorrido(D, g) {
       const pags = Object.fromEntries([...document.querySelectorAll('.page')].map((x) => [x.querySelector('.head .kick b')?.textContent.trim().replace(' ', '-'), x]));
       cs.forEach((c) => cred.before(pags[c]));
       const h1 = document.querySelector('.portada h1'); h1.style.textWrap = 'balance'; h1.textContent = t.replace('7 Lagos', '7\u00a0Lagos').replace('Fitz Roy', 'Fitz\u00a0Roy').replace('Los Alerces', 'Los\u00a0Alerces').replace('El Bolsón', 'El\u00a0Bolsón').replace('Perito Moreno', 'Perito\u00a0Moreno').replace(' y ', ' y\u00a0'); h1.insertAdjacentHTML('afterbegin', '<span style="display:block;font-weight:500;font-size:.52em;line-height:1.3;margin-bottom:2.5mm;text-transform:none;letter-spacing:0">Guía de viaje:</span>');
-      document.querySelector('.portada .sub').textContent = 'Terra Campers';
+      document.querySelector('.portada .sub').remove(); document.querySelector('.portada-text .rule')?.remove();
+      const tp = document.querySelector('.portada .hero-full'); tp.innerHTML = ''; tp.style.cssText = `background:url("img/${tapa}-principal.jpg?tapa") center/cover`;
+      document.querySelector('.portada-shade').style.background = 'linear-gradient(180deg,rgba(8,14,18,.5) 0%,rgba(8,14,18,.4) 32%,rgba(8,14,18,.06) 48%,rgba(0,0,0,0) 58%,rgba(0,0,0,0) 82%,rgba(10,10,8,.72) 100%)';
+      document.querySelector('.portada-top').style.top = '12mm'; document.querySelector('.portada .logo').style.width = '46mm'; document.querySelector('.portada-text').style.top = '47mm'; h1.style.textShadow = '0 .3mm 3mm rgba(0,0,0,.4)';
+      const ia = document.createElement('p'); ia.className = 'credit-ia'; ia.style.cssText = 'font-size:8pt;line-height:11.5pt';
+      ia.textContent = 'La imagen de la tapa también es ilustrativa. Datos relevados en 2026: confirmá horarios y estado de los caminos antes de viajar.';
+      document.querySelector('.creditos').append(ia);
       document.querySelector('.portada-pie').textContent = `${q} lugares · historia, qué hacer y dónde dormir si vas en casa rodante`;
 document.querySelectorAll('.creditos .cred li').forEach((li, k) => { if (!fotos[k]) li.remove(); });
       document.querySelector('.portada').insertAdjacentHTML('afterend', hola);
@@ -138,7 +146,7 @@ document.querySelectorAll('.creditos .cred li').forEach((li, k) => { if (!fotos[
       document.title = `${t} · Terra Campers`;
       document.querySelectorAll('img').forEach((i) => { i.loading = 'eager'; });
       return q;
-    }, { titulo, codigos, hola: presentacion(g.de || titulo, codigos.length) + recorrido(D, g), fotos: creditos.map((c) => codigos.some((x) => c.img.startsWith(`${x}-`))) });
+    }, { titulo, tapa: TAPAS[id], codigos, hola: presentacion(g.de || titulo, codigos.length) + recorrido(D, g), fotos: creditos.map((c) => codigos.some((x) => c.img.startsWith(`${x}-`))) });
     // Las tarjetas cuya foto todavía no existe (hoy, solo AUS-22-balsa) no van al PDF.
     const nombres = fs.readdirSync(path.join(__dirname, 'img'));
     const quitadas = await p.evaluate((hay) => [...document.querySelectorAll('.fila .card')].filter((c) => { const m = c.innerHTML.match(/img\/([\w-]+\.jpg)/); if (!m || hay.includes(m[1])) return false; const f = c.closest('.fila'); c.remove(); if (f.querySelectorAll('.card').length === 2) f.classList.add('n2'); return true; }).length, nombres);
