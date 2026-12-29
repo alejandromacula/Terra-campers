@@ -102,7 +102,7 @@ export async function vistaReservar() {
         <p class="error" id="error" hidden></p><button class="btn btn-cta ancho" type="submit">Pedir estas fechas</button>
         <p class="chico">No pagás nada ahora. Te escribimos para confirmar.</p>`)}</div></form>
       ${caja('Precio y condiciones', `<div class="datos">${precios.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join('')}</div>`)}`
-    : '<p class="bajada">Ahora no estamos tomando reservas por la web. Escribinos por Instagram, <a href="https://www.instagram.com/terracampers" target="_blank" rel="noopener">@terracampers</a>, y vemos fechas.</p><a class="btn" href="#/lugares">Ver lugares</a>'}
+    : '<p class="bajada">Ahora no estamos tomando reservas por la web. Escribinos por Instagram, <a href="https://www.instagram.com/terracampers" target="_blank" rel="noopener">@terracampers</a>, y vemos fechas.</p><a class="btn" href="#/explorar">Ver lugares</a>'}
   </div>`;
   if (!d.abiertas) return;
   let desde = ''; let hasta = '';

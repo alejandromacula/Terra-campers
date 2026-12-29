@@ -1,7 +1,8 @@
 // Service worker: la app abre sin señal y muestra lo que se descargó.
-const VERSION = 'tc-app-v4';
-const APP = ['/', '/index.html', '/css/app.css', '/js/app.js', '/js/api.js', '/js/estado.js', '/js/offline.js', '/js/iconos.js', '/js/alquileres.js', '/js/calendario.js',
-  '/manifest.webmanifest', '/marca/logo-blanco.png', '/icons/icon-192.png', '/img/portada.webp'];
+const VERSION = 'tc-app-v5';
+const APP = ['/', '/index.html', '/css/app.css', '/js/app.js', '/js/api.js', '/js/estado.js', '/js/offline.js', '/js/iconos.js', '/js/alquileres.js', '/js/calendario.js', '/js/viaje.js', '/js/mapa.js', '/js/guias.js',
+  '/mapa/argentina.json', '/mapa/lugares.json', '/mapa/ciudades.json', '/vendor/leaflet/leaflet.js', '/vendor/leaflet/leaflet.css',
+  '/manifest.webmanifest', '/marca/logo-verde.png', '/icons/icon-192.png', '/img/portada.webp'];
 const RECIENTES = 'tc-recientes'; // fotos vistas hace poco (con tope)
 const TOPE = 300;
 
@@ -35,7 +36,7 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Contenido de la guía: red primero (requiere sesión); sin señal, la copia descargada.
+  // Contenido de la guía: red primero ; sin señal, la copia descargada.
   if (url.pathname === '/data/guia.json') {
     e.respondWith((async () => {
       try {
@@ -68,11 +69,12 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Archivos de la app: lo guardado al instante y se actualiza en segundo plano.
+  // Archivos de la app: red primero, así nunca se mezclan versiones; si no hay señal o tarda más de 3 s, lo guardado.
   e.respondWith((async () => {
     const c = await caches.open(VERSION);
+    const red = fetch(request).then((r) => { if (r.ok) c.put(request, r.clone()); return r; });
     const guardada = await c.match(request);
-    const red = fetch(request).then((r) => { if (r.ok) c.put(request, r.clone()); return r; }).catch(() => guardada);
-    return guardada || red;
+    if (!guardada) return red;
+    return Promise.race([red.catch(() => guardada), new Promise((ok) => { setTimeout(() => ok(guardada), 3000); })]);
   })());
 });

@@ -8,7 +8,7 @@ let $app, esc, avisar, estado, foto, plural, compartir, acciones, pintarNav;
 export function preparar(x) { ({ $app, esc, avisar, estado, foto, plural, compartir, acciones, pintarNav } = x); }
 
 const SUGERIDAS = ['Buenos Aires', 'Rosario', 'Córdoba', 'Mendoza', 'Neuquén', 'Bariloche', 'Salta'];
-const CERCA = 12;
+const CERCA = 8;
 let mapa = null;
 let ciudades = null;
 
@@ -50,7 +50,7 @@ export async function vistaViaje() {
     const v = estado.viaje;
     const salida = eligiendoSalida();
     const cerca = salida ? [] : listaCerca();
-    mapa.pintar({ inicio: v.inicio, paradas: v.lugares, cerca: cerca.map((x) => x.L.codigo), elegido });
+    mapa.pintar({ inicio: v.inicio, paradas: v.lugares, cerca: Object.fromEntries(cerca.map((x) => [x.L.codigo, km(x.d)])), elegido });
     if (!encuadrar) return;
     if (salida) return mapa.encuadrar([]);
     mapa.encuadrar([desde().punto, ...cerca.slice(0, 6).map((x) => x.L.coord)]);
@@ -110,7 +110,7 @@ export async function vistaViaje() {
     if (eligiendoSalida()) { pintarSalida(); return; }
     const l = listaCerca();
     $('#cerca').innerHTML = `${fichaElegida()}<h2>Cerca de ${esc(desde().nombre)}</h2>
-      <p class="chico">Kilómetros en línea recta: por ruta son más.</p>
+      <p class="chico">En línea recta. Por ruta son más kilómetros.</p>
       <div class="fila-scroll carrusel">${l.map(({ L, d }) => `<article class="postal"><a href="#/lugar/${L.codigo}">${foto(L.fotos[0], '')}<b>${esc(L.titulo)}</b></a><span class="ubic">A ${km(d)}</span>
         <button class="btn btn-chico" data-sumar="${L.codigo}" aria-label="Sumar ${esc(L.titulo)}">${ico.mas} Sumar</button></article>`).join('')}</div>`;
   };

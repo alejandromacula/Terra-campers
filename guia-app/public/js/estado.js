@@ -65,6 +65,15 @@ export async function sincronizarViaje() {
 }
 window.addEventListener('online', sincronizarViaje);
 
+// Lugares con corazón. Quedan en el teléfono.
+let favoritos = leer('tc-favoritos', []);
+export const esFavorito = (codigo) => favoritos.includes(codigo);
+export function alternarFavorito(codigo) {
+  favoritos = esFavorito(codigo) ? favoritos.filter((c) => c !== codigo) : [...favoritos, codigo];
+  guardar('tc-favoritos', favoritos);
+  return esFavorito(codigo);
+}
+
 export const enViaje = (codigo) => estado.viaje.lugares.includes(codigo);
 export function alternarEnViaje(codigo) {
   const l = estado.viaje.lugares;

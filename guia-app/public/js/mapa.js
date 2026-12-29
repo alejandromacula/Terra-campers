@@ -37,7 +37,7 @@ export const cercanos = (punto, sin = []) => estado.guia.lugares
   .sort((a, b) => a.d - b.d);
 
 /* opciones: { alTocarLugar(codigo), alTocarMapa?([lat, lng]) }.
-   Devuelve pintar({ inicio, paradas, cerca, elegido }) y encuadrar(puntos). */
+   Devuelve pintar({ inicio, paradas, cerca: { codigo: texto }, elegido }) y encuadrar(puntos). */
 export async function crearMapa($caja, o) {
   const { L, base } = await traer();
   if (!$caja.isConnected) return null;
@@ -47,8 +47,8 @@ export async function crearMapa($caja, o) {
   mapa.fitBounds(ARGENTINA);
   mapa.createPane('contorno').style.zIndex = 150; // debajo del mapa en línea
   const linea = { pane: 'contorno', interactive: false, renderer: L.canvas({ pane: 'contorno' }) };
-  L.polygon(base.vecinos.map((p) => [p]), { ...linea, stroke: false, fillColor: '#0D1812', fillOpacity: 1 }).addTo(mapa);
-  L.polygon(base.provincias.map((p) => [p]), { ...linea, color: '#3B5A48', weight: 1, fillColor: '#1A2F24', fillOpacity: 1 }).addTo(mapa);
+  L.polygon(base.vecinos.map((p) => [p]), { ...linea, stroke: false, fillColor: '#E9EEE6', fillOpacity: 1 }).addTo(mapa);
+  L.polygon(base.provincias.map((p) => [p]), { ...linea, color: '#CBD6C8', weight: 1, fillColor: '#F7F9F4', fillOpacity: 1 }).addTo(mapa);
 
   const poner = (i) => {
     const t = TESELAS[i];
@@ -69,16 +69,16 @@ export async function crearMapa($caja, o) {
     if (codigo) m.on('click', () => o.alTocarLugar(codigo));
   };
   return {
-    pintar({ inicio = null, paradas = [], cerca = [], elegido = '', lista = estado.guia.lugares }) {
+    pintar({ inicio = null, paradas = [], cerca = {}, elegido = '', lista = estado.guia.lugares }) {
       capa.clearLayers();
       const camino = [...(inicio ? [[inicio.lat, inicio.lng]] : []), ...paradas.map((c) => estado.porCodigo[c]?.coord).filter(Boolean)];
-      if (camino.length > 1) L.polyline(camino, { color: '#F0702A', weight: 3, dashArray: '2 8', interactive: false }).addTo(capa);
+      if (camino.length > 1) L.polyline(camino, { color: '#1F6B3A', weight: 2, interactive: false }).addTo(capa);
       for (const x of lista) {
         if (!x.coord) continue;
         const n = paradas.indexOf(x.codigo);
         const sel = x.codigo === elegido ? ' pin-elegido' : '';
         if (n >= 0) marca(x.coord, `pin-parada${sel}`, `<i>${n + 1}</i>`, 44, x.titulo, x.codigo);
-        else if (cerca.includes(x.codigo)) marca(x.coord, `pin-cerca${sel}`, '<i></i>', 40, x.titulo, x.codigo);
+        else if (x.codigo in cerca) marca(x.coord, `pin-cerca${cerca[x.codigo] ? '' : ' pin-sola'}${sel}`, `<i>${cerca[x.codigo]}</i>`, 44, x.titulo, x.codigo);
         else marca(x.coord, `pin-lugar${sel}`, '<i></i>', 30, x.titulo, x.codigo);
       }
       if (inicio) marca([inicio.lat, inicio.lng], 'pin-inicio', '<i></i>', 30, `Salida: ${inicio.nombre}`);

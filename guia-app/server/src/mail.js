@@ -99,7 +99,7 @@ export function mailConfirmar(usuario, link) {
 export function mailIngresar(usuario, link) {
   const html = plantilla({
     titulo: 'Tu link para entrar',
-    texto: 'Tocá el botón para entrar. Después podés elegir una contraseña nueva en Cuenta.',
+    texto: 'Tocá el botón para entrar. Después podés elegir una contraseña nueva en Perfil.',
     boton: 'Entrar',
     link,
     pie: `El link sirve una sola vez y vence en ${config.linkHoras} horas. Si no lo pediste, ignorá este mail.`,
@@ -107,12 +107,12 @@ export function mailIngresar(usuario, link) {
   return enviar(usuario.email, 'Tu link para entrar · Terra Campers', html, `Entrá a Terra Campers: ${link}`);
 }
 
-export function mailGuia(email) {
-  const link = `${config.baseUrl}/api/guia/guia-terra-campers.pdf`;
-  return enviar(email, 'La guía en PDF · Terra Campers', plantilla({
-    titulo: 'Acá está la guía', texto: 'Los lugares para recorrer Argentina en camper, con dónde dormir y cómo está el camino. Bajala con wifi antes de salir.',
-    boton: 'Bajar la guía', link, pie: `Si querés alquilar la camper, las fechas libres están en ${config.baseUrl}`,
-  }), `La guía en PDF: ${link}`);
+export function mailGuia(email, guia) {
+  const link = `${config.baseUrl}/api/guias/${guia.id}.pdf`;
+  return enviar(email, `La guía de ${guia.nombre} · Terra Campers`, plantilla({
+    titulo: guia.nombre, texto: 'Acá tenés la guía. Bajala con wifi antes de salir.', boton: 'Descargar PDF', link,
+    pie: `También podés organizar tu viaje en el mapa, gratis: ${config.baseUrl}/#/viaje`,
+  }), `La guía de ${guia.nombre}: ${link}`);
 }
 
 export const mailPrueba = (para) => enviar(para, 'Prueba de mail · Terra Campers', plantilla({

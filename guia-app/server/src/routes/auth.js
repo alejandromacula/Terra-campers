@@ -86,9 +86,9 @@ r.put('/clave', requiereSesion, limitar(10, 15), async (req, res, next) => {
 r.get('/link', async (req, res, next) => {
   try {
     const usuario = await usarLink(req.query.token);
-    if (!usuario) return res.redirect('/#/cuenta?link=vencido');
+    if (!usuario) return res.redirect('/#/perfil?link=vencido');
     await iniciarSesion(res, usuario.id, req.get('user-agent'));
-    res.redirect(usuario.tipo === 'confirmar' ? '/#/inicio' : '/#/cuenta?clave=nueva');
+    res.redirect(usuario.tipo === 'confirmar' ? '/#/explorar' : '/#/perfil?clave=nueva');
   } catch (e) { next(e); }
 });
 

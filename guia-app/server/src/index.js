@@ -9,7 +9,7 @@ import { cargarUsuario, prepararAdmins } from './auth.js';
 import { cargarInicial } from './inicial.js';
 import { ErrorDatos } from './contrato-datos.js';
 import rutasAuth from './routes/auth.js';
-import rutasGuia from './routes/guia.js';
+import rutasGuias from './routes/guias.js';
 import rutasItinerarios from './routes/itinerarios.js';
 import rutasAdmin from './routes/admin.js';
 import { panel as rutasAlquiler, publicas as rutasDatos, pedidos as rutasPedidos } from './routes/alquileres.js';
@@ -34,7 +34,7 @@ app.use(cargarUsuario);
 
 app.get('/api/salud', (_req, res) => res.json({ ok: true }));
 app.use('/api/auth', rutasAuth);
-app.use('/api/guia', rutasGuia);
+app.use('/api/guias', rutasGuias);
 app.use('/api/itinerarios', rutasItinerarios);
 app.use('/api/admin', rutasAdmin);
 app.use('/api/alquileres', rutasAlquiler);

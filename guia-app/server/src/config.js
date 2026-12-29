@@ -28,8 +28,8 @@ export const config = {
   adminClave: env.ADMIN_CLAVE || '',
   // Datos iniciales privados (cuenta de administrador, locador, camioneta y póliza). Ver README.
   archivoInicial: env.ARCHIVO_INICIAL || new URL('../../privado/inicial.json', import.meta.url).pathname,
-  // La guía en PDF que se baja desde /#/guia. Si el archivo no está, la app no la ofrece.
-  archivoGuia: env.ARCHIVO_GUIA || new URL('../../privado/guia.pdf', import.meta.url).pathname,
+  // PDF de cada guía: <id>.pdf (ver public/js/guias.js). Si falta el archivo, su landing no lo ofrece.
+  carpetaGuias: env.CARPETA_GUIAS || new URL('../../guias', import.meta.url).pathname,
   // Mails que al confirmar su cuenta quedan con rol admin (separados por coma).
   adminEmails: (env.ADMIN_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
   sesionDias: Number(env.SESION_DIAS || 60),
