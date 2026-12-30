@@ -44,7 +44,7 @@ async function usarLink(tipo, token) {
   const [x] = await pool.query(`UPDATE pedidos_guia SET ${L.usos} = ${L.usos} + 1 WHERE id = ? AND ${L.usos} < ? AND pedido_en > UTC_TIMESTAMP() - INTERVAL ? HOUR`, [p.id, L.tope, L.horas]);
   return { p, sirve: x.affectedRows === 1 };
 }
-const vencido = (res, p) => res.redirect(p ? `/#/guia/${p.guia}?link=vencido` : '/#/explorar');
+const vencido = (res, p) => res.redirect(p ? `/guia/${p.guia}?link=vencido` : '/explorar');
 
 // Algunos servicios de mail revisan los links antes que la persona: piden HEAD, que no cuenta ni confirma.
 r.head(['/mail/:token', '/bajar/:token'], (_req, res) => res.status(204).end());

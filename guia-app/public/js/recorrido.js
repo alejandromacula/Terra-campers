@@ -11,7 +11,7 @@ const TODOS = [
   { ruta: '/lugar/AUS-06', en: '.acciones-ficha [data-alternar]', titulo: 'Sumalo a tu viaje', texto: 'Con este botón el lugar pasa a tu recorrido.' },
   { ruta: '/viaje', en: '.viaje-mapa', titulo: 'Armá el recorrido', texto: 'Marcá de dónde salís y el mapa te muestra qué hay cerca, con los kilómetros por ruta. Tocá un lugar para sumarlo.' },
   { ruta: '/explorar', en: '#instalar-app', instalar: true, titulo: 'Agregala a tu inicio', texto: 'Te queda en el teléfono como una aplicación más y abre aunque no tengas señal.' },
-  { ruta: '/viaje', en: '.nav a[href="#/reservar"]', titulo: '¿Te gustó algo y lo querés hacer?', texto: 'En Reservar podés alquilar nuestra camioneta y salir.' },
+  { ruta: '/viaje', en: '.nav a[href="/reservar"]', titulo: '¿Te gustó algo y lo querés hacer?', texto: 'En Reservar podés alquilar nuestra camioneta y salir.' },
 ];
 let PASOS = TODOS;
 const visto = () => { try { return !!localStorage.getItem(CLAVE); } catch { return true; } };
@@ -28,7 +28,7 @@ export async function recorrido(ir) {
   if (puedeInstalar()) { try { localStorage.removeItem('tc-instalar'); } catch { /* sin almacenamiento */ } }
   PASOS = TODOS.filter((p) => !p.instalar || puedeInstalar());
   marcar();
-  const vuelta = location.hash.replace(/^#/, '') || '/explorar';
+  const vuelta = location.pathname + location.search || '/explorar';
   const antes = document.activeElement;
   const $r = document.createElement('div');
   $r.className = 'recorrido';
@@ -64,7 +64,7 @@ export async function recorrido(ir) {
     i = n; const p = PASOS[n];
     medir('recorrido', `paso ${n + 1}`);
     $g.classList.add('cambia');
-    if (location.hash.split('?')[0] !== `#${p.ruta}`) ir(p.ruta);
+    if (location.pathname !== p.ruta) ir(p.ruta);
     $en = await buscar(p.en);
     if (!activo || i !== n) return;
     if ($en && getComputedStyle($en.closest('.nav') || $en).position !== 'fixed') {

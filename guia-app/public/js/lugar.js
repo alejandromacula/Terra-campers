@@ -140,7 +140,7 @@ export async function vistaLugar(codigo) {
 
   const $a = acciones(`<button class="btn-redondo" data-accion="volver" aria-label="Volver">${ico.volver}</button><button class="btn-redondo" data-accion="compartir" aria-label="Compartir">${ico.compartir}</button>${corazon(codigo)}`);
   $a.querySelector('[data-accion=volver]').addEventListener('click', () => (history.length > 1 ? history.back() : ir('/explorar')));
-  $a.querySelector('[data-accion=compartir]').addEventListener('click', () => { medir('compartir', codigo); compartir(L.titulo, `${L.titulo}, ${L.ubicacion.replaceAll(' · ', ', ')}`, `${location.origin}/#/lugar/${codigo}?o=c`); });
+  $a.querySelector('[data-accion=compartir]').addEventListener('click', () => { medir('compartir', codigo); compartir(L.titulo, `${L.titulo}, ${L.ubicacion.replaceAll(' · ', ', ')}`, `${location.origin}/lugar/${codigo}?o=c`); });
   $('[data-accion=fui]').addEventListener('click', (e) => {
     const b = e.currentTarget;
     conCuenta('Registrate para marcar los lugares a los que fuiste', () => {
@@ -233,7 +233,7 @@ export async function vistaLugar(codigo) {
   if (!$('#lista-cerca')) return;
   // Hasta tres lugares; no se repiten los que están en el mismo punto.
   const cerca = cercanos(lugarA(L), [codigo]).slice(0, 4);
-  $('#lista-cerca').innerHTML = cerca.map(({ L: x, d }) => `<a class="renglon" href="#/lugar/${x.codigo}">${foto(x.fotos[0], '')}<span><b>${esc(x.titulo)}</b><span class="chico">${d < 3 && corto(x) === corto(L) ? 'También sale de acá' : `A unos ${km(d)}`}</span></span>${ico.flecha}</a>`).join('');
+  $('#lista-cerca').innerHTML = cerca.map(({ L: x, d }) => `<a class="renglon" href="/lugar/${x.codigo}">${foto(x.fotos[0], '')}<span><b>${esc(x.titulo)}</b><span class="chico">${d < 3 && corto(x) === corto(L) ? 'También sale de acá' : `A unos ${km(d)}`}</span></span>${ico.flecha}</a>`).join('');
   mapaChico($('#mapa-cerca'), (m) => {
     m.pintar({ lista: [L, ...cerca.map((x) => x.L)], visitados: [codigo] });
     m.encuadrar([L.coord, ...cerca.map((x) => x.L.coord)], 11, 44);

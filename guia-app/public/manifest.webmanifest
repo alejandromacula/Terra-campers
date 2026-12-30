@@ -3,7 +3,7 @@
   "short_name": "Terra Campers",
   "description": "Lugares para recorrer Argentina, mapa para organizar el viaje y alquiler de camper.",
   "lang": "es-AR",
-  "start_url": "/#/explorar",
+  "start_url": "/explorar",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

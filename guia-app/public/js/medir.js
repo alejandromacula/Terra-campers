@@ -25,14 +25,12 @@ let dicho = '';
 export function llegarPor(codigo) { dicho = `g:${codigo}`; }
 export const origenActual = () => deSesion().o;
 export function limpiarDireccion() {
-  const [ruta, q = ''] = location.hash.split('?');
-  const h = new URLSearchParams(q); const b = new URLSearchParams(location.search);
-  const uno = (k) => h.get(k) || b.get(k);
-  const o = uno('o') === 'c' ? 'compartido' : uno('origen') || uno('utm_source');
+  const b = new URLSearchParams(location.search);
+  const o = b.get('o') === 'c' ? 'compartido' : b.get('origen') || b.get('utm_source');
   if (o) dicho = o.toLowerCase().slice(0, 60);
   let saco = false;
-  for (const p of [h, b]) for (const k of [...p.keys()]) if (k === 'o' || k === 'origen' || k.startsWith('utm_') || k === 'fbclid' || k === 'igsh') { p.delete(k); saco = true; }
-  if (saco) history.replaceState(null, '', `${location.pathname}${b.size ? `?${b}` : ''}${ruta}${h.size ? `?${h}` : ''}`);
+  for (const k of [...b.keys()]) if (k === 'o' || k === 'origen' || k.startsWith('utm_') || k === 'fbclid' || k === 'igsh') { b.delete(k); saco = true; }
+  if (saco) history.replaceState(null, '', `${location.pathname}${b.size ? `?${b}` : ''}`);
 }
 function origen() {
   if (dicho) return dicho;

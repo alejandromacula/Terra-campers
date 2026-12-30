@@ -97,7 +97,7 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
     const l = [...d.lugares].sort((a, b) => (b[orden] || 0) - (a[orden] || 0));
     const q = todos ? l : l.slice(0, 12);
     return l.length ? `<div class="tabla-caja"><table class="tabla"><thead><tr><th>Lugar</th>${COL.map(([k, t]) => `<th aria-sort="${orden === k ? 'descending' : 'none'}"><button data-orden="${k}">${t}${orden === k ? ' ▾' : ''}</button></th>`).join('')}</tr></thead>
-      <tbody>${q.map((x) => `<tr><td><a href="#/lugar/${esc(x.clave)}">${esc(lugar(x.clave))}</a></td>${COL.map(([k, , f]) => `<td>${f(x[k] || 0)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${!todos && l.length > 12 ? `<button class="btn btn-chico" data-todos>Ver los ${l.length}</button>` : ''}` : vacio;
+      <tbody>${q.map((x) => `<tr><td><a href="/lugar/${esc(x.clave)}">${esc(lugar(x.clave))}</a></td>${COL.map(([k, , f]) => `<td>${f(x[k] || 0)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${!todos && l.length > 12 ? `<button class="btn btn-chico" data-todos>Ver los ${l.length}</button>` : ''}` : vacio;
   };
 
   // Frases con lo que conviene mirar. Solo cuando hay datos suficientes como para que signifiquen algo.
@@ -154,7 +154,7 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
     if (!c.pedidos) return caja('Mails de las guías', '', vacio, 'ancha');
     const estadoDe = (x) => (x.confirmado_en ? `<span class="estado ok">Confirmó en ${tiempo(x.tardo)}</span>` : x.mail_enviado ? '<span class="estado aviso">Todavía no lo abrió</span>' : '<span class="estado">No se le mandó</span>');
     return caja('Mails de las guías', 'Confirma quien toca el link del mail que le mandamos', `${barras([{ t: 'Dejaron el mail', v: c.pedidos }, { t: 'Se les mandó', v: c.enviados }, { t: 'Confirmaron', v: c.confirmados, s: c.enviados ? `${pct(c.confirmados, c.enviados)} de los enviados${c.mitad === null ? '' : `. La mitad tardó ${tiempo(c.mitad)} o menos`}` : '' }], c.pedidos)}
-      ${c.enviados ? '' : '<p class="faltan-mail">Para mandar el mail y saber quién confirma, conectá Gmail en la solapa <a href="#/admin/mail">Mail</a>.</p>'}
+      ${c.enviados ? '' : '<p class="faltan-mail">Para mandar el mail y saber quién confirma, conectá Gmail en la solapa <a href="/admin/mail">Mail</a>.</p>'}
       <details><summary>Ver los últimos ${d.mails.length}</summary>${tabla(['Mail', 'Guía', 'Cuándo', 'Origen', 'Estado'], d.mails.map((x) => [esc(x.email), esc(guia(x.guia)), new Date(x.pedido_en).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires' }), esc(deDonde(x.origen)), estadoDe(x)]))}</details>`, 'ancha');
   };
 
@@ -209,7 +209,7 @@ export async function vistaEstadisticas({ $app, esc, solapas, avisar }, params) 
       const claves = [...new Set([...d.todos_origenes.map((o) => o.clave), ...(origen ? [origen] : [])])];
       const $o = $app.querySelector('#origen');
       $o.replaceChildren(new Option('Todos', ''), ...claves.map((c) => new Option(deDonde(c), c))); $o.value = origen;
-      history.replaceState(null, '', `#/admin/estadisticas?periodo=${tipo}${t ? '' : `&fecha=${fecha}`}${origen ? `&origen_filtro=${encodeURIComponent(origen)}` : ''}`);
+      history.replaceState(null, '', `/admin/estadisticas?periodo=${tipo}${t ? '' : `&fecha=${fecha}`}${origen ? `&origen_filtro=${encodeURIComponent(origen)}` : ''}`);
       pintar();
       tb.pagina = 1; pedirTabla();
     } catch (e) { $e.innerHTML = `<p class="error">${esc(e.message)}</p>`; }

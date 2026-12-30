@@ -111,22 +111,22 @@ export function mailGuia(email, guia) {
   const link = `${config.baseUrl}/api/guias/mail/${guia.token}`;
   return enviar(email, `La guía de ${guia.nombre} · Terra Campers`, plantilla({
     titulo: guia.nombre, texto: 'Acá tenés la guía. Bajala con wifi antes de salir.', boton: 'Descargar PDF', link,
-    pie: `También podés organizar tu viaje en el mapa, gratis: ${config.baseUrl}/#/viaje`,
+    pie: `También podés organizar tu viaje en el mapa, gratis: ${config.baseUrl}/viaje`,
   }), `La guía de ${guia.nombre}: ${link}`);
 }
 
 export const mailPrueba = (para) => enviar(para, 'Prueba de mail · Terra Campers', plantilla({
-  titulo: 'Funciona', texto: 'Tu Gmail quedó conectado. Desde ahora la app manda los mails con esta cuenta.', boton: 'Abrir el panel', link: `${config.baseUrl}/#/admin`, pie: 'Este mail es una prueba.',
+  titulo: 'Funciona', texto: 'Tu Gmail quedó conectado. Desde ahora la app manda los mails con esta cuenta.', boton: 'Abrir el panel', link: `${config.baseUrl}/admin`, pie: 'Este mail es una prueba.',
 }), 'Tu Gmail quedó conectado.');
 
 export async function mailReservaNueva({ id, nombre, desde, hasta }) {
   const [admins] = await pool.query("SELECT email FROM usuarios WHERE rol = 'admin'");
-  const link = `${config.baseUrl}/#/admin/reservas/${id}`;
+  const link = `${config.baseUrl}/admin/reservas/${id}`;
   const html = plantilla({ titulo: 'Nueva reserva', texto: `${esc(nombre)} pidió la camper del ${fecha(desde)} al ${fecha(hasta)}.`, boton: 'Ver la reserva', link, pie: 'Confirmala o cancelala desde el panel.' });
   for (const a of admins) await enviar(a.email, `Nueva reserva: ${nombre}, ${fecha(desde)} al ${fecha(hasta)}`, html, `${nombre} pidió la camper del ${fecha(desde)} al ${fecha(hasta)}: ${link}`);
 }
 export function mailReservaConfirmada({ email, nombre, desde, hasta, hora, lugar }) {
-  const link = `${config.baseUrl}/#/camper`;
+  const link = `${config.baseUrl}/reservar`;
   const texto = `Tu reserva del ${fecha(desde)} al ${fecha(hasta)} está confirmada. El retiro es a las ${hora} h${lugar ? ` en ${lugar}` : ''}.`;
   return enviar(email, 'Tu reserva está confirmada · Terra Campers', plantilla({ titulo: `¡Listo, ${esc(nombre.split(' ')[0])}!`, texto: esc(texto), boton: 'Ver mi reserva', link, pie: 'Traé tu DNI y tu licencia: el contrato lo firmamos en papel ese día.' }), `${texto} ${link}`);
 }

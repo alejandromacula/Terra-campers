@@ -95,7 +95,7 @@ export async function vistaRecomendar({ $app, esc, foto, avisar, ir, pintarNav }
   // ---- resultado
   const fila = (x) => {
     const dentro = enViaje(x.L.codigo);
-    return `<article class="recomendado"><a href="#/lugar/${x.L.codigo}">${foto(x.L.fotos[0], '')}</a><div><h3><a href="#/lugar/${x.L.codigo}">${esc(x.L.titulo)}</a></h3>
+    return `<article class="recomendado"><a href="/lugar/${x.L.codigo}">${foto(x.L.fotos[0], '')}</a><div><h3><a href="/lugar/${x.L.codigo}">${esc(x.L.titulo)}</a></h3>
       <p class="chico">${esc(x.L.ubicacion.replaceAll(' · ', ', '))}</p>
       <p class="recomendado-datos"><b>${km(x.d)}</b><span>${textoHoras(horas(x.d))} de viaje</span>${tiempo(x.L) ? `<span>Para conocerlo: ${esc(tiempo(x.L).charAt(0).toLowerCase() + tiempo(x.L).slice(1))}</span>` : ''}</p>
       ${x.con ? `<p class="chico">Lo podés combinar con ${esc(x.con.L.titulo)}, a ${km(x.con.k)}.</p>` : ''}

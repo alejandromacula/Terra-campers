@@ -1,4 +1,4 @@
-// Una landing por guía, para los links de Instagram: /#/guia/<id>. Los datos están en guias-datos.js.
+// Una landing por guía, para los links de Instagram: /guia/<id>. Los datos están en guias-datos.js.
 import { api } from './api.js';
 import { renglonInstalar } from './instalar.js';
 import { GUIAS } from './guias-datos.js';
@@ -10,7 +10,7 @@ export { GUIAS };
 
 export async function vistaGuia(id, { $app, esc, foto, ico, params }) {
   const g = Object.hasOwn(GUIAS, id || '') ? GUIAS[id] : null;
-  if (!g) { location.replace(`#/guia/pueblos`); return; }
+  if (!g) { $app.innerHTML = '<div class="pantalla"><div class="titulo"><h1>Esa página no existe</h1></div><a class="btn btn-cta" href="/explorar">Ver los lugares</a></div>'; return; }
   let pdf = false; let publicada = false;
   try { ({ pdf, publicada } = await api(`/guias/${id}`)); } catch { /* sin señal */ }
   $app.innerHTML = `<div class="pantalla angosta guia-landing">
@@ -23,9 +23,9 @@ export async function vistaGuia(id, { $app, esc, foto, ico, params }) {
       <p class="error" id="error" hidden></p>
       <button class="btn btn-cta ancho" type="submit">Descargar la guía</button>
       <p class="chico">PDF gratis, ${g.codigos.length} lugares.</p></form>`
-    : `<div class="caja-mail"><b>Esta guía todavía no salió</b><p class="chico">La vamos a anunciar en Instagram. Mientras tanto, podés ver los lugares acá.</p><a class="btn btn-cta ancho" href="#/explorar?zona=${g.zona}">Ver los lugares</a></div>`}
+    : `<div class="caja-mail"><b>Esta guía todavía no salió</b><p class="chico">La vamos a anunciar en Instagram. Mientras tanto, podés ver los lugares acá.</p><a class="btn btn-cta ancho" href="/explorar?zona=${g.zona}">Ver los lugares</a></div>`}
     <section class="seccion"><h2>Los lugares de esta guía</h2><div class="mapa mapa-chico" data-mapa id="mapa-guia"></div>
-      <div>${g.muestra.map((c) => estado.porCodigo[c]).map((L) => `<a class="renglon" href="#/lugar/${L.codigo}"><span><b>${esc(L.titulo)}</b><span class="chico">${esc(L.ubicacion.replaceAll(' · ', ', '))}</span></span>${ico.flecha}</a>`).join('')}</div>
+      <div>${g.muestra.map((c) => estado.porCodigo[c]).map((L) => `<div class="renglon resumen-lugar"><span><b>${esc(L.titulo)}</b><span class="chico">${esc(L.ubicacion.replaceAll(' · ', ', '))}</span></span></div>`).join('')}</div>
       <p class="chico">y ${g.codigos.length - g.muestra.length} más</p></section>
     <div class="lista-datos">${g.trae.map(([i, t, s]) => `<div>${ico[i]}<div><b>${t}</b><span>${s}</span></div></div>`).join('')}</div>
     <p class="siguenos">${ico.instagram}<span>Las próximas guías salen en Instagram.<br><a href="https://www.instagram.com/terra_campers" target="_blank" rel="noopener">@Terra_Campers</a></span></p>
@@ -62,14 +62,14 @@ function vistaLista(id, g, link, email, { $app, esc, foto, ico }) {
     ${renglonInstalar()}
     <hr class="raya">
     <div class="titulo"><h2>¿Querés organizar tu viaje en la aplicación?</h2><p class="bajada">Mirá los lugares en el mapa y armá tus recorridos, gratis. Los podés guardar para cuando estés sin conexión.</p></div>
-    ${g.escapadas ? '<a class="btn btn-borde ancho" href="#/viaje">Organizar mi viaje</a>' : '<button class="btn btn-borde ancho" id="cargar-viaje">Armar mi viaje con estos lugares</button>'}
-    <a class="btn ancho" href="#/explorar?zona=${g.zona}">Ver los lugares</a>
+    ${g.escapadas ? '<a class="btn btn-borde ancho" href="/viaje">Organizar mi viaje</a>' : '<button class="btn btn-borde ancho" id="cargar-viaje">Armar mi viaje con estos lugares</button>'}
+    <a class="btn ancho" href="/explorar?zona=${g.zona}">Ver los lugares</a>
   </div>`;
   // Pasa los lugares de la guía a Mi viaje. Si ya había uno armado, los suma sin borrar nada.
   $app.querySelector('#cargar-viaje')?.addEventListener('click', () => {
     if (estado.viaje.lugares.length) agregarVarios(g.codigos); else usarViaje({ nombre: g.nombre, lugares: g.codigos });
     medir('sumar', id);
-    location.hash = '#/viaje';
+    history.pushState(null, '', '/viaje'); dispatchEvent(new PopStateEvent('popstate'));
   });
   $app.querySelector('a[target]').addEventListener('click', () => medir('guia_pdf', id));
   window.scrollTo(0, 0);

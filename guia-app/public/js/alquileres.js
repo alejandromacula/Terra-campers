@@ -82,7 +82,7 @@ async function misReservas(hoy) {
 }
 const filaPedido = (x) => `<div class="fila"><span><b>${fechaAr(x.desde)} al ${fechaAr(x.hasta)}</b><span class="chico">${esc(x.numero)}${x.total === undefined ? '' : `, ${plata(x.total, x.moneda)}`}</span></span>
   ${x.estado ? chapa(x.estado, TEXTO[x.estado]) : '<span class="estado">Escribinos para ver cómo está</span>'}
-  ${x.token && x.estado && x.estado !== 'cancelada' ? `<a class="btn btn-chico" href="#/mis-datos/${esc(x.token)}">${x.completo ? 'Ver mis datos' : 'Cargar datos del contrato'}</a>` : ''}</div>`;
+  ${x.token && x.estado && x.estado !== 'cancelada' ? `<a class="btn btn-chico" href="/mis-datos/${esc(x.token)}">${x.completo ? 'Ver mis datos' : 'Cargar datos del contrato'}</a>` : ''}</div>`;
 
 export async function vistaReservar() {
   cargando();
@@ -105,7 +105,7 @@ export async function vistaReservar() {
         <p class="error" id="error" hidden></p><button class="btn btn-cta ancho" type="submit">Pedir estas fechas</button>
         <p class="chico">No pagás nada ahora. Te escribimos para confirmar.</p>`)}</div></form>
       ${caja('Precio y condiciones', `<div class="datos">${precios.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join('')}</div>`)}`
-    : '<p class="bajada">Ahora no estamos tomando reservas por la web. Escribinos por Instagram, <a href="https://www.instagram.com/terra_campers" target="_blank" rel="noopener">@Terra_Campers</a>, y vemos fechas.</p><a class="btn" href="#/explorar">Ver lugares</a>'}
+    : '<p class="bajada">Ahora no estamos tomando reservas por la web. Escribinos por Instagram, <a href="https://www.instagram.com/terra_campers" target="_blank" rel="noopener">@Terra_Campers</a>, y vemos fechas.</p><a class="btn" href="/explorar">Ver lugares</a>'}
   </div>`;
   if (!d.abiertas) return;
   let desde = ''; let hasta = '';
@@ -140,8 +140,8 @@ export async function vistaReservar() {
       $app.innerHTML = `<div class="pantalla angosta"><div class="titulo"><h1>Recibimos tu pedido</h1>
         <p class="bajada">Del ${fechaAr(desde)} al ${fechaAr(hasta)}. Te escribimos por WhatsApp o mail para confirmarlo. Tu número es ${esc(r.numero)}.</p></div>
         <section class="panel"><h2>Datos para el contrato</h2><p>DNI, licencia y quiénes manejan. Los podés cargar ahora o cuando te confirmemos, desde Reservar.</p>
-        <a class="btn btn-cta" href="#/mis-datos/${esc(r.token)}">Cargarlos ahora</a></section>
-        <a class="renglon" href="#/viaje"><span><b>Armar el recorrido</b><span class="chico">Marcá de dónde salís y mirá qué hay cerca.</span></span>${ico.flecha}</a></div>`;
+        <a class="btn btn-cta" href="/mis-datos/${esc(r.token)}">Cargarlos ahora</a></section>
+        <a class="renglon" href="/viaje"><span><b>Armar el recorrido</b><span class="chico">Marcá de dónde salís y mirá qué hay cerca.</span></span>${ico.flecha}</a></div>`;
       window.scrollTo(0, 0);
     }, form.querySelector('#error'));
   });
@@ -161,16 +161,16 @@ export async function vistaMisDatos(token) {
   const form = $app.querySelector('#datos'); activarConductores(form);
   form.addEventListener('submit', (e) => { e.preventDefault(); trabajar(form.querySelector('[type=submit]'), async () => {
     await api(base, { metodo: 'PUT', cuerpo: leerInquilino(form) });
-    $app.innerHTML = `<div class="pantalla angosta"><div class="titulo"><h1>Datos guardados</h1><p class="bajada">El día del retiro traé tu DNI y tu licencia. Ahí firmamos el contrato en papel.</p></div><a class="btn" href="#/reservar">Ver mi reserva</a></div>`; window.scrollTo(0, 0);
+    $app.innerHTML = `<div class="pantalla angosta"><div class="titulo"><h1>Datos guardados</h1><p class="bajada">El día del retiro traé tu DNI y tu licencia. Ahí firmamos el contrato en papel.</p></div><a class="btn" href="/reservar">Ver mi reserva</a></div>`; window.scrollTo(0, 0);
   }, form.querySelector('#error')); });
 }
 
 // ---------- panel ----------
 const SOLAPAS = [['', 'Inicio'], ['reservas', 'Reservas'], ['fechas', 'Disponibilidad'], ['seguro', 'Seguro'], ['datos', 'Datos y precios'], ['guias', 'Guías'], ['estadisticas', 'Estadísticas'], ['comentarios', 'Comentarios'], ['usuarios', 'Usuarios'], ['mail', 'Mail']];
 export const solapas = (actual) => `<nav class="fila-scroll solapas" aria-label="Administración">${SOLAPAS.filter(([id]) => estado.usuario.rol === 'admin' || !['datos', 'usuarios', 'guias', 'estadisticas', 'comentarios', 'seguro', 'mail'].includes(id))
-  .map(([id, n]) => `<a class="chip" href="#/admin${id ? `/${id}` : ''}" ${actual === id ? 'aria-pressed="true" aria-current="page"' : ''}>${n}</a>`).join('')}</nav>`;
+  .map(([id, n]) => `<a class="chip" href="/admin${id ? `/${id}` : ''}" ${actual === id ? 'aria-pressed="true" aria-current="page"' : ''}>${n}</a>`).join('')}</nav>`;
 const marco = (id, titulo, html, accion = '') => { $app.innerHTML = `<div class="pantalla"><div class="cabecera"><div class="titulo"><h1>${titulo}</h1></div>${accion}</div>${solapas(id)}${html}</div>`; };
-const filaReserva = (x) => `<a class="fila" href="#/admin/reservas/${x.id}"><span><b>${esc(x.inquilino?.nombre || 'Sin nombre')}</b><span class="chico">${fechaAr(x.retiro_fecha)} al ${fechaAr(x.devolucion_fecha)} · ${x.numero} · ${plata(x.total, x.datos.moneda)}</span></span>${chapa(x.estado)}</a>`;
+const filaReserva = (x) => `<a class="fila" href="/admin/reservas/${x.id}"><span><b>${esc(x.inquilino?.nombre || 'Sin nombre')}</b><span class="chico">${fechaAr(x.retiro_fecha)} al ${fechaAr(x.devolucion_fecha)} · ${x.numero} · ${plata(x.total, x.datos.moneda)}</span></span>${chapa(x.estado)}</a>`;
 
 export async function vistaPanel(partes) {
   if (!['admin', 'operador'].includes(estado.usuario.rol)) return false;
@@ -205,17 +205,17 @@ async function panelInicio() {
   const ing = Object.entries(d.ingresos).map(([m, n]) => plata(n, m)).join(' + ') || '$0';
   marco('', 'Panel', `
     <div class="resumen resumen-5"><div><b>${d.pedidas}</b><span>por confirmar</span></div><div><b>${d.proximas.length}</b><span>próximas salidas</span></div><div><b class="importe">${ing}</b><span>alquileres de este mes</span></div></div>
-    ${alertas.map(([t, s]) => `<a class="ruta-card" href="#/admin/${s}"><span><b>Pendiente</b></span><span>${esc(t)}</span>${ico.flecha}</a>`).join('')}
+    ${alertas.map(([t, s]) => `<a class="ruta-card" href="/admin/${s}"><span><b>Pendiente</b></span><span>${esc(t)}</span>${ico.flecha}</a>`).join('')}
     ${d.en_viaje ? caja('En viaje ahora', filaReserva(d.en_viaje)) : ''}
     ${caja('Próximas salidas', d.proximas.length ? d.proximas.map(filaReserva).join('') : '<p class="chico">No hay salidas confirmadas.</p>')}`,
-  '<a class="btn btn-cta" href="#/admin/reservas/nueva">Nueva reserva</a>');
+  '<a class="btn btn-cta" href="/admin/reservas/nueva">Nueva reserva</a>');
 }
 
 async function panelReservas() {
   const { reservas, hoy } = await api('/alquileres/reservas');
   const g = [['Por confirmar', (x) => x.estado === 'pedida'], ['Próximas y en curso', (x) => !['pedida', 'cancelada'].includes(x.estado) && x.devolucion_fecha >= hoy], ['Terminadas', (x) => !['pedida', 'cancelada'].includes(x.estado) && x.devolucion_fecha < hoy], ['Canceladas', (x) => x.estado === 'cancelada']];
   marco('reservas', 'Reservas', reservas.length ? g.map(([t, f], i) => { const l = reservas.filter(f); if (i === 1) l.reverse(); return l.length ? caja(t, l.map(filaReserva).join('')) : ''; }).join('') : '<p class="bajada">Todavía no hay reservas.</p>',
-    '<div class="fila-acciones"><a class="btn btn-chico" href="/api/alquileres/contrato-en-blanco.pdf" target="_blank" rel="noopener">Contrato en blanco</a><a class="btn btn-cta" href="#/admin/reservas/nueva">Nueva reserva</a></div>');
+    '<div class="fila-acciones"><a class="btn btn-chico" href="/api/alquileres/contrato-en-blanco.pdf" target="_blank" rel="noopener">Contrato en blanco</a><a class="btn btn-cta" href="/admin/reservas/nueva">Nueva reserva</a></div>');
 }
 
 async function panelReserva(id) {
@@ -251,7 +251,7 @@ async function panelReserva(id) {
       ${caja('Cliente', `<p class="chico">Podés dejar vacío lo que no sepas y mandarle el link con "Pedirle los datos".</p>${camposInquilino(x.inquilino, false)}`)}
       ${caja('Conductores', bloqueConductores(x.inquilino, false))}
       <p class="error" id="error" hidden></p><button class="btn btn-cta ancho" type="submit">${nueva ? 'Crear reserva' : x.estado === 'pedida' ? 'Guardar y confirmar' : 'Guardar cambios'}</button></fieldset></form>`,
-  '<a class="btn btn-chico" href="#/admin/reservas">Volver</a>');
+  '<a class="btn btn-chico" href="/admin/reservas">Volver</a>');
   const form = $app.querySelector('#reserva'); activarConductores(form);
   const guardar = async () => {
     const y = datosDe(form);
@@ -270,8 +270,8 @@ async function panelReserva(id) {
     armar();
   }
   const post = (r, cuerpo = {}) => api(`/alquileres/reservas/${id}/${r}`, { metodo: 'POST', cuerpo });
-  const aca = location.hash;
-  const volver = async () => location.hash === aca && panelReserva(id).then(() => window.scrollTo(0, 0));
+  const aca = location.pathname + location.search;
+  const volver = async () => location.pathname + location.search === aca && panelReserva(id).then(() => window.scrollTo(0, 0));
   const ACC = {
     confirmar: async () => { await guardar(); avisar('Reserva confirmada'); await volver(); },
     cancelar: async () => { if (confirm('¿Cancelar esta reserva? Las fechas quedan libres.')) { await post('cancelar'); await volver(); } },
@@ -291,9 +291,9 @@ async function panelReserva(id) {
 async function panelGuias() {
   const { guias } = await api('/guias');
   marco('guias', 'Guías', `<p class="bajada">Las que están apagadas no se pueden ver ni descargar. Prendé cada una cuando la anuncies.</p>
-    <div class="lista-guias">${guias.map((x) => `<div class="renglon guia-panel"><span><b>${esc(GUIAS[x.id].nombre)}</b><span class="chico"><a href="/api/guias/${x.id}.pdf" target="_blank" rel="noopener">Ver el PDF</a> · <a href="#/guia/${x.id}">Ver la página</a></span></span>
+    <div class="lista-guias">${guias.map((x) => `<div class="renglon guia-panel"><span><b>${esc(GUIAS[x.id].nombre)}</b><span class="chico"><a href="/api/guias/${x.id}.pdf" target="_blank" rel="noopener">Ver el PDF</a> · <a href="/guia/${x.id}">Ver la página</a></span></span>
       <label class="interruptor"><span class="chico">${x.publicada ? 'Publicada' : 'Sin publicar'}</span><input type="checkbox" role="switch" data-guia="${x.id}" aria-label="Publicar ${esc(GUIAS[x.id].nombre)}" ${x.publicada ? 'checked' : ''}></label></div>`).join('')}</div>
-    <p class="chico">El link para Instagram se crea en <a href="#/admin/estadisticas">Estadísticas</a>, abajo de todo.</p>`);
+    <p class="chico">El link para Instagram se crea en <a href="/admin/estadisticas">Estadísticas</a>, abajo de todo.</p>`);
   $app.querySelectorAll('[data-guia]').forEach((s) => s.addEventListener('change', async () => {
     s.disabled = true;
     try { await api(`/guias/${s.dataset.guia}`, { metodo: 'PUT', cuerpo: { publicada: s.checked } }); avisar(s.checked ? 'Publicada' : 'Ya no se puede descargar'); } catch (er) { avisar(er.message); }
@@ -305,7 +305,7 @@ async function panelComentarios() {
   const [{ comentarios, fotos_visibles: visibles }] = await Promise.all([api('/comentarios'), cargarGuia().catch(() => {})]);
   const E = { pendiente: ['Para aprobar', 'aviso'], publicado: ['Publicado', 'ok'], oculto: ['Oculto', ''] };
   const fila = (c) => `<article class="comentario"><div class="cabecera"><span><b>${esc(c.nombre || c.email)}</b> <span class="chico">${esc(c.email)}, ${new Date(c.creado_en).toLocaleDateString('es-AR')}</span></span><span class="estado ${E[c.estado][1]}">${E[c.estado][0]}</span></div>
-    <a href="#/lugar/${esc(c.codigo)}">${esc(estado.porCodigo[c.codigo]?.titulo || c.codigo)}</a><p>${esc(c.texto)}</p>
+    <a href="/lugar/${esc(c.codigo)}">${esc(estado.porCodigo[c.codigo]?.titulo || c.codigo)}</a><p>${esc(c.texto)}</p>
     ${c.fotos.length ? `<div class="fotos-elegidas fotos-panel">${c.fotos.map((f) => `<div class="${f.oculta ? 'oculta' : ''}"><a href="/api/comentarios/foto/${f.id}.jpg" target="_blank" rel="noopener"><img src="/api/comentarios/foto/${f.id}.jpg" alt="Foto del comentario" loading="lazy"></a><button type="button" class="btn-texto" data-foto="${f.id}" data-oculta="${f.oculta ? '' : '1'}">${f.oculta ? 'Mostrar' : 'No usar'}</button></div>`).join('')}</div>` : ''}
     <div class="fila-acciones">${c.estado === 'publicado' ? '' : `<button class="btn btn-chico btn-cta" data-estado="publicado" data-id="${c.id}">Publicar</button>`}${c.estado === 'oculto' ? '' : `<button class="btn btn-chico" data-estado="oculto" data-id="${c.id}">Ocultar</button>`}</div></article>`;
   marco('comentarios', 'Comentarios', `<label class="panel interruptor"><span><b>Mostrar las fotos de la gente en la web</b><span class="chico">${visibles ? 'Se ven las fotos de los comentarios publicados.' : 'Apagado: las fotos se reciben, pero las ves solo vos.'}</span></span><input type="checkbox" role="switch" ${visibles ? 'checked' : ''}></label>` + (comentarios.length ? caja('', comentarios.map(fila).join('')) : '<p class="bajada">Todavía nadie comentó. Cuando alguien escriba en la ficha de un lugar, lo aprobás acá.</p>'));

@@ -156,7 +156,7 @@ panel.post('/reservas/:id/link', envolver(async (req, res) => {
   if (f.estado === 'cancelada') throw new ErrorDatos('Esta reserva está cancelada.');
   const token = aleatorio();
   await pool.query('UPDATE reservas SET link_hash = ?, link_expira = ? WHERE id = ?', [sha256(token), new Date(`${f.devolucion_fecha}T23:59:59Z`), f.id]);
-  res.json({ link: `${cfg.baseUrl}/#/mis-datos/${token}` });
+  res.json({ link: `${cfg.baseUrl}/mis-datos/${token}` });
 }));
 panel.get('/contrato-en-blanco.pdf', envolver(async (_req, res) => mandarPdf(res, await armarPdf(null), 'Contrato en blanco')));
 panel.get('/reservas/:id/contrato.pdf', envolver(async (req, res) => {

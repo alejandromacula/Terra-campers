@@ -44,11 +44,22 @@ document.addEventListener('error', (e) => {
 }, true);
 
 function leerRuta() {
-  const [camino, consulta = ''] = (location.hash.replace(/^#/, '') || '/').split('?');
-  const partes = camino.split('/').filter(Boolean);
-  return { partes, params: new URLSearchParams(consulta) };
+  const partes = location.pathname.split('/').filter(Boolean);
+  return { partes, params: new URLSearchParams(location.search) };
 }
-const ir = (ruta) => { if (location.hash === '#' + ruta) enrutar(); else location.hash = ruta; };
+let ultimaSeccion = null;
+// Rutas de verdad, sin #. Volver a dibujar la pantalla sin recargar la página.
+function rutear() {
+  if (alCambiarDePantalla()) return;
+  limpiarDireccion();
+  const s = leerRuta().partes[0];
+  return enrutar().then(() => { if (s !== ultimaSeccion && s !== 'lugar') window.scrollTo(0, 0); ultimaSeccion = s; });
+}
+function navegar(ruta) {
+  if (location.pathname + location.search !== ruta) history.pushState(null, '', ruta);
+  return rutear();
+}
+const ir = navegar;
 
 const mostrarError = ($el, texto) => { $el.textContent = texto; $el.hidden = false; };
 const sinTildes = (t) => t.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
@@ -72,7 +83,7 @@ function pintarNav(actual) {
   $nav.hidden = false;
   $nav.style.setProperty('--n', SECCIONES.length + (esAdmin() ? 1 : 0));
   const n = estado.viaje.lugares.length;
-  $nav.innerHTML = [...SECCIONES, ...(esAdmin() ? [['admin', 'Admin', ico.admin]] : [])].map(([id, nombre, icono]) => `<a href="#/${id}" ${actual === id ? 'aria-current="page"' : ''}>${icono}<span>${id === 'viaje' && n ? `${nombre} (${n})` : nombre}</span></a>`).join('');
+  $nav.innerHTML = [...SECCIONES, ...(esAdmin() ? [['admin', 'Admin', ico.admin]] : [])].map(([id, nombre, icono]) => `<a href="/${id}" ${actual === id ? 'aria-current="page"' : ''}>${icono}<span>${id === 'viaje' && n ? `${nombre} (${n})` : nombre}</span></a>`).join('');
 }
 
 // ---------- tarjetas reutilizables ----------
@@ -83,9 +94,9 @@ const favorito = (codigo, largo) => { const si = esFavorito(codigo); return `<bu
 function tarjeta(L) {
   const dentro = enViaje(L.codigo);
   return `<article class="tarjeta">${favorito(L.codigo)}
-    <a class="foto" href="#/lugar/${L.codigo}">${foto(L.fotos[0], L.titulo)}</a>
+    <a class="foto" href="/lugar/${L.codigo}">${foto(L.fotos[0], L.titulo)}</a>
     <div class="cuerpo">
-      <div class="linea"><a href="#/lugar/${L.codigo}" class="enlace-titulo"><h3>${esc(L.titulo)}</h3></a></div>
+      <div class="linea"><a href="/lugar/${L.codigo}" class="enlace-titulo"><h3>${esc(L.titulo)}</h3></a></div>
       <span class="ubic">${esc(L.ubicacion.replaceAll(' · ', ', '))}</span>
       <div class="pie">${estadoPernocte(L)}
         <button class="btn btn-chico ${dentro ? 'btn-ok' : ''}" data-alternar="${L.codigo}" aria-pressed="${dentro}">${textoAlternar(dentro)}</button>
@@ -142,7 +153,7 @@ function vistaCuenta(params) {
     <form class="form" id="cuenta" novalidate>${cuenta.camposCuenta(crear)}
       <button class="btn btn-cta ancho" type="submit">${crear ? 'Registrarme' : 'Entrar'}</button>
       ${crear ? '' : '<button class="btn btn-plano" type="button" id="olvide">Olvidé mi contraseña</button>'}
-      <a class="btn btn-plano" href="#/perfil${crear ? '' : '?crear=1'}">${crear ? 'Ya tengo cuenta' : 'Crear una cuenta'}</a>
+      <a class="btn btn-plano" href="/perfil${crear ? '' : '?crear=1'}">${crear ? 'Ya tengo cuenta' : 'Crear una cuenta'}</a>
     </form>
     <button class="renglon" data-recorrido><span><b>Cómo funciona</b><span class="chico">Un recorrido corto por la aplicación</span></span>${ico.flecha}</button>
     ${renglonInstalar()}
@@ -186,7 +197,7 @@ function vistaExplorar(params) {
     <div class="cabecera filtros"><div class="fila-scroll"><button class="chip" data-filtro="pernocte" aria-pressed="${filtros.pernocte}">Se puede dormir en casa rodante</button>
       <button class="chip" data-filtro="guardados" aria-pressed="${filtros.guardados}">Favoritos</button></div>
       <button class="btn btn-chico" id="ver-mapa" aria-pressed="${filtros.mapa}"></button></div>
-    <div class="no-se"><a class="renglon azar" href="#/recomendar">${ico.ruta}<span><b>Recomendame a dónde ir</b><span class="chico">Según tus días y kilómetros</span></span>${ico.flecha}</a>
+    <div class="no-se"><a class="renglon azar" href="/recomendar">${ico.ruta}<span><b>Recomendame a dónde ir</b><span class="chico">Según tus días y kilómetros</span></span>${ico.flecha}</a>
     <button class="renglon azar" id="azar">${ico.dado}<span><b>¿No sabés a dónde ir?</b><span class="chico">Te tiramos un lugar al azar</span></span>${ico.flecha}</button></div>
     <p class="chico" id="cuantos" role="status"></p>
     <div id="caja-mapa" hidden><div class="mapa" id="mapa"></div><div id="elegido"></div></div>
@@ -236,7 +247,7 @@ function vistaExplorar(params) {
   $('#ver-mapa').addEventListener('click', (e) => { filtros.mapa = !filtros.mapa; e.currentTarget.setAttribute('aria-pressed', filtros.mapa); pintar(); });
   $app.querySelectorAll('[data-zona]').forEach((b) => b.addEventListener('click', () => {
     filtros.zona = b.dataset.zona;
-    history.replaceState(null, '', '#/explorar');
+    history.replaceState(null, '', '/explorar');
     $app.querySelectorAll('[data-zona]').forEach((x) => x.setAttribute('aria-pressed', x === b));
     pintar();
   }));
@@ -269,14 +280,14 @@ async function vistaPerfil(params = new URLSearchParams()) {
   const zonas = (g?.regiones || []).map((R) => [R.nombre, fui.filter((c) => estado.porCodigo[c].region === R.id).length, g.lugares.filter((L) => L.region === R.id).length]).filter(([, n]) => n).sort((a, b) => b[1] / b[2] - a[1] / a[2]);
   $app.innerHTML = `<div class="pantalla angosta perfil">
     <div class="titulo"><h1>${fui.length ? `Fuiste a ${plural(fui.length, 'lugar', 'lugares')}` : esc(`Hola${u.nombre ? `, ${u.nombre}` : ''}`)}</h1><p class="chico">${fui.length ? `Te quedan ${g.lugares.length - fui.length}.` : 'Cuando marques "Ya fui" en un lugar, aparece en este mapa.'}</p></div>
-    ${esAdmin() ? `<a class="renglon" href="#/admin"><span><b>Administración</b><span class="chico">Reservas, contratos y usuarios</span></span>${ico.flecha}</a>` : ''}
+    ${esAdmin() ? `<a class="renglon" href="/admin"><span><b>Administración</b><span class="chico">Reservas, contratos y usuarios</span></span>${ico.flecha}</a>` : ''}
     <div class="perfil-mapa">${g ? '<div class="mapa mapa-perfil" data-mapa id="mi-mapa"></div>' : ''}
     ${zonas.length ? `<div class="zonas-fui">${zonas.map(([n, a, b]) => `<div><b>${esc(n)}</b><span>${a} de ${b}</span><i style="--p:${Math.round((a / b) * 100)}%"></i></div>`).join('')}</div>
       <button class="btn" data-accion="contar">${ico.compartir} Compartir mi mapa</button>` : ''}</div>
-    <div class="perfil-datos"><section class="seccion"><h2>Mis favoritos</h2>${fav.length ? `<div class="fila-scroll carrusel">${fav.map((L) => `<a class="postal" href="#/lugar/${L.codigo}">${foto(L.fotos[0], '')}<b>${esc(L.titulo)}</b></a>`).join('')}</div>` : '<p class="chico">Tocá Favorito en un lugar y aparece acá.</p>'}</section>
+    <div class="perfil-datos"><section class="seccion"><h2>Mis favoritos</h2>${fav.length ? `<div class="fila-scroll carrusel">${fav.map((L) => `<a class="postal" href="/lugar/${L.codigo}">${foto(L.fotos[0], '')}<b>${esc(L.titulo)}</b></a>`).join('')}</div>` : '<p class="chico">Tocá Favorito en un lugar y aparece acá.</p>'}</section>
     <section class="seccion"><h2>Mis viajes</h2>
       ${viajes.length ? viajes.map((it) => `<button class="renglon" data-viaje="${it.id}"><span><b>${esc(it.nombre)}</b><span class="chico">${plural(it.lugares.length, 'parada', 'paradas')}${estado.viaje.id === it.id ? ', abierto ahora' : ''}</span></span>${ico.flecha}</button>`).join('')
-      : '<p class="chico">Todavía no armaste ninguno. <a href="#/viaje">Empezar</a></p>'}
+      : '<p class="chico">Todavía no armaste ninguno. <a href="/viaje">Empezar</a></p>'}
     </section>
     <button class="renglon" data-recorrido><span><b>Cómo funciona</b><span class="chico">Un recorrido corto por la aplicación</span></span>${ico.flecha}</button>
     <form class="panel" id="cambiar-clave"><h2>${nueva ? 'Elegí una contraseña nueva' : 'Cambiar contraseña'}</h2>
@@ -381,8 +392,8 @@ async function vistaAdmin(params) {
         <td>${fecha(x.creado_en)}</td>
         <td><button class="btn btn-chico btn-borde" data-abrir="${x.id}">Administrar</button></td></tr>
         <tr data-detalle="${x.id}" hidden><td colspan="8">${formEditar(x)}</td></tr>`).join('')}</tbody></table></div>
-    <div class="cabecera">${pagina > 1 ? `<a class="btn btn-chico" href="#/admin/usuarios?q=${encodeURIComponent(q)}&pagina=${pagina - 1}">Anterior</a>` : '<span></span>'}
-      ${lista.usuarios.length === 50 ? `<a class="btn btn-chico" href="#/admin/usuarios?q=${encodeURIComponent(q)}&pagina=${pagina + 1}">Siguiente</a>` : ''}</div>
+    <div class="cabecera">${pagina > 1 ? `<a class="btn btn-chico" href="/admin/usuarios?q=${encodeURIComponent(q)}&pagina=${pagina - 1}">Anterior</a>` : '<span></span>'}
+      ${lista.usuarios.length === 50 ? `<a class="btn btn-chico" href="/admin/usuarios?q=${encodeURIComponent(q)}&pagina=${pagina + 1}">Siguiente</a>` : ''}</div>
   </div>`;
   const recargar = () => vistaAdmin(params);
   $app.querySelector('#buscar-admin').addEventListener('submit', (e) => {
@@ -426,7 +437,7 @@ async function vistaAdmin(params) {
 }
 
 function vistaNoEncontrada() {
-  $app.innerHTML = '<div class="pantalla"><div class="titulo"><h1>Esa página no existe</h1></div><a class="btn btn-cta" href="#/explorar">Ver los lugares</a></div>';
+  $app.innerHTML = '<div class="pantalla"><div class="titulo"><h1>Esa página no existe</h1></div><a class="btn btn-cta" href="/explorar">Ver los lugares</a></div>';
 }
 
 function vistaSinConexion() {
@@ -475,12 +486,26 @@ async function enrutar() {
 
 document.addEventListener('click', (e) => { if (e.target.closest('a[href*="instagram.com"]')) medir('instagram', leerRuta().partes[1] || ''); });
 
-let ultimaSeccion = null;
+window.addEventListener('popstate', rutear);
+// Compatibilidad: un link viejo con #/ abierto sobre la app ya cargada se pasa a la ruta y navega.
 window.addEventListener('hashchange', () => {
-  if (alCambiarDePantalla()) return;
-  limpiarDireccion();
-  const s = leerRuta().partes[0];
-  enrutar().then(() => { if (s !== ultimaSeccion && s !== 'lugar') window.scrollTo(0, 0); ultimaSeccion = s; });
+  if (!location.hash.startsWith('#/')) return;
+  const [ruta, hq = ''] = location.hash.slice(1).split('?');
+  const q = new URLSearchParams(location.search);
+  for (const [k, v] of new URLSearchParams(hq)) q.set(k, v);
+  history.replaceState(null, '', (ruta || '/') + (q.toString() ? `?${q}` : ''));
+  rutear();
+});
+// Un clic en un link interno (href que arranca con /) cambia de pantalla sin recargar.
+document.addEventListener('click', (e) => {
+  if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const a = e.target.closest('a[href]');
+  if (!a) return;
+  const href = a.getAttribute('href');
+  if (!href.startsWith('/') || href.startsWith('//') || href.startsWith('/api/')) return;
+  if ((a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+  e.preventDefault();
+  if (href !== location.pathname + location.search) navegar(href);
 });
 
 // Con cuenta y sin viaje en este teléfono, trae el último guardado; si hay uno en el teléfono, lo sube.
@@ -499,10 +524,17 @@ async function entrarPorLink() {
   if (!codigo) { limpiarDireccion(); return; }
   const { destino = '/explorar', existe } = await api(`/enlaces/${codigo}/destino`).catch(() => ({}));
   if (existe) llegarPor(codigo);
-  history.replaceState(null, '', `/#${destino}`);
+  history.replaceState(null, '', destino);
 }
 
 async function iniciar() {
+  // Links viejos con # (mails e íconos ya instalados): se pasan a la ruta sin recargar.
+  if (location.hash.startsWith('#/')) {
+    const [ruta, hq = ''] = location.hash.slice(1).split('?');
+    const q = new URLSearchParams(location.search);
+    for (const [k, v] of new URLSearchParams(hq)) q.set(k, v);
+    history.replaceState(null, '', (ruta || '/') + (q.toString() ? `?${q}` : ''));
+  }
   await entrarPorLink();
   await cargarUsuario();
   sincronizarMarcas();
