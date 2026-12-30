@@ -101,6 +101,7 @@ export async function vistaLugar(codigo) {
   $app.innerHTML = `<div class="pantalla ficha-lugar">
     <header class="ficha-hero">${foto(L.fotos[0], '', false, 'eager')}
       <div class="ficha-titulo"><span class="zona">${esc(R?.nombre || '')}</span><h1>${esc(L.titulo)}</h1><span class="ubic">${esc(L.ubicacion.replaceAll(' · ', ', '))}</span></div></header>
+    <div class="ficha-intro">
     <p class="bajada">${esc(claro(L.bajada))}</p>
     <div class="acciones-ficha">
       <button class="btn btn-grande ${dentro ? 'btn-ok' : 'btn-suma'}" data-alternar="${codigo}" aria-pressed="${dentro}">${textoAlternar(dentro, true)}</button>
@@ -109,6 +110,7 @@ export async function vistaLugar(codigo) {
       <button class="btn" data-accion="guardar">${ico.bajar} <span id="txt-guardar">Ver sin señal</span></button>
     </div>
     <section class="historia" id="historia"><h2>${esc(primera)}</h2><p>${parrafo(historia || L.bloques[0][1])}</p></section>
+    </div>
     ${datos.length ? carrusel('Datos del lugar', datos.map(([t, x]) => `<article class="tarj tarj-dato">${iconoDe(t)}<h3>${esc(t)}</h3><p>${parrafo(x)}</p></article>`)) : ''}
     ${conocer ? seccion('Cómo es', `<p class="texto">${parrafo(conocer)}</p>`) : ''}
     <figure class="galeria-grande">${foto(L.destacada.img, L.destacada.titulo, false)}<figcaption><b>${esc(L.destacada.titulo)}.</b> ${esc(claro(L.destacada.sub))}</figcaption></figure>
